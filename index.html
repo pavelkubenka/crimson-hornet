@@ -24,7 +24,7 @@ const cv = document.getElementById('c'), MAIN = cv.getContext('2d');
 let ctx = MAIN;
 // 8-BIT: herní svět se kreslí do malého bufferu a zvětšuje se bez vyhlazení → velké „kostičky“.
 // Barvy zůstávají plné (24bit), takže kostičkovaný vzhled má bohatou paletu.
-let PX = 2;                                   // velikost kostičky: 2 = 240×360 (výchozí), 3 = 160×240 – přepíná klávesa G
+let PX = 3;                                   // velikost kostičky: 3 = 160×240 (výchozí), 2 = 240×360 – přepíná klávesa G
 const LOW = document.createElement('canvas'), LOWC = LOW.getContext('2d');
 function setupLow(){ LOW.width = Math.round(W / PX); LOW.height = Math.round(H / PX); }
 setupLow();
