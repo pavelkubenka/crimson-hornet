@@ -1432,6 +1432,12 @@ function startGame(){
   boss = null; clearT = 0; scroll = 0;
   P.inv = 120; state = 'play'; stateT = 0; paused = false;
 }
+function toTitle(){
+  P = newPlayer(); P.y = H - 130; P.entry = 0;
+  bullets = []; pshots = []; enemies = []; items = []; parts = [];
+  boss = null; clearT = 0; banner = null; hyperT = 0; bombT = 0;
+  state = 'title'; stateT = 0; paused = false;
+}
 function saveHi(){ try { localStorage.setItem('crimson_hornet_hi', '' + hi); } catch (e){} }
 function gameOver(){
   stateT = 0; saveHi(); lastRank = -1;
@@ -1794,6 +1800,7 @@ function update(){
   } else if (state === 'over'){
     P.mode = 'none';
     if (stateT > 80 && (pressed.shot || pressed.start)) startGame();
+    else if (stateT >= 600) toTitle();   // po 10 s zpět na úvodní obrazovku
   } else if (state === 'entry'){
     P.mode = 'none';
     if (stateT >= 30){
