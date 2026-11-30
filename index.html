@@ -1987,8 +1987,11 @@ function drawPlayer(){
   if (P.dead > 0 && state !== 'title') return;
   if (state === 'over' || state === 'entry') return;
   const blink = P.inv > 0 && (frame >> 2) % 2 === 0, hy = hyperT > 0;
+  // poloha zarovnaná na mřížku 8bit kostiček: při neceločíselné poloze by zmenšený sprite vyšel nesouměrně
+  // a stojící letadlo by vypadalo nakloněné
+  const X = Math.round(P.x / PX) * PX, Y = Math.round(P.y / PX) * PX;
   // stín
-  ctx.globalAlpha = .28; blitShip(P.x + 22, P.y + 36, 0, .7, SHIP_SH); ctx.globalAlpha = 1;
+  ctx.globalAlpha = .28; blitShip(X + 22, Y + 36, 0, .7, SHIP_SH); ctx.globalAlpha = 1;
   ctx.save();
   if (blink) ctx.globalAlpha = .35;
   const no = state === 'title' ? 2 : nOpt();
@@ -1996,10 +1999,10 @@ function drawPlayer(){
   // trysky
   ctx.globalCompositeOperation = 'lighter';
   const L = 14 + Math.random() * 8 + (inp('up') ? 9 : 0), sx = 1 - Math.abs(Math.round(P.bank * 4) / 4) * .28;
-  for (const s of [-1, 1]) ctx.drawImage(hy ? JET_O : JET_B, P.x + s * SHIP_NOZ_X * sx - 3.5, P.y + SHIP_NOZ_Y, 7, L);
-  if (hy){ const r = 34 + Math.sin(frame * .4) * 4; ctx.globalAlpha = (blink ? .2 : .5); ctx.drawImage(GLOW_G, P.x - r, P.y - r, r * 2, r * 2); ctx.globalAlpha = blink ? .35 : 1; }
+  for (const s of [-1, 1]) ctx.drawImage(hy ? JET_O : JET_B, X + s * SHIP_NOZ_X * sx - 3.5, Y + SHIP_NOZ_Y, 7, L);
+  if (hy){ const r = 34 + Math.sin(frame * .4) * 4; ctx.globalAlpha = (blink ? .2 : .5); ctx.drawImage(GLOW_G, X - r, Y - r, r * 2, r * 2); ctx.globalAlpha = blink ? .35 : 1; }
   ctx.globalCompositeOperation = 'source-over';
-  blitShip(P.x, P.y, P.bank);
+  blitShip(X, Y, P.bank);
   ctx.restore();
 }
 function drawHitbox(){
@@ -2364,7 +2367,7 @@ function tick(now){
 requestAnimationFrame(tick);
 document.getElementById('load').remove();
 // testovací háček
-window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
+window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
 </script>
 </body>
 </html>
