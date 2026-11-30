@@ -250,8 +250,12 @@ async function buildBG(){
   g.putImageData(img, 0, 0);
   await prog(.62, 'stromy');
   // vlnky
+  // průběžný výpis po stovkách: obrazovku obnovíme nejvýš ~8× za sekundu, aby výpis nebrzdil
+  let lastT = performance.now();
+  const tick = async (i, txt) => { if (i % 100 === 0 && performance.now() - lastT > 120){ await prog(.62, txt); lastT = performance.now(); } };
   g.lineWidth = 1;
   for (let i = 0; i < 6300; i++){
+    await tick(i, 'vlny ' + i + ' / 6300');
     const x = R() * W, y = R() * BG_H | 0, d = mask[y * W + (x | 0)];
     if (d > -5) continue;
     const s = 3 + R() * 7;
@@ -261,6 +265,7 @@ async function buildBG(){
   // stromy (ve městě jen v parcích a zahradách)
   const trees = [];
   for (let i = 0; i < 112000; i++){
+    await tick(i, 'rozmísťuji stromy ' + trees.length);
     const x = R() * W, y = R() * BG_H | 0, d = mask[y * W + (x | 0)];
     if (d < 13) continue;
     const u = BG_H - y, cl = Math.sin(x * .03 + u * .008) * Math.sin(u * .0123 + x * .011);
@@ -268,12 +273,13 @@ async function buildBG(){
     const cf = cityF(u); if (cf > .06 && hash(x | 0, y + 7) < .2 + cf) continue;
     trees.push([x, y, R() * 4 | 0, .75 + R() * .5]);
   }
+  await prog(.62, 'řadím ' + trees.length + ' stromů');
   trees.sort((a, b) => a[1] - b[1]);
   for (let i = 0; i < trees.length; i++){
+    if (i % 100 === 0 && performance.now() - lastT > 120){ await prog(.62 + i / trees.length * .12, 'kreslím stromy ' + i + ' / ' + trees.length); lastT = performance.now(); }
     const [x, y, k, s] = trees[i], z = 32 * s;
     g.globalAlpha = .55; g.drawImage(TREE_SH_SW, x - z / 2 + 4, y - z / 2 + 5, z, z);
     g.globalAlpha = 1; g.drawImage(TREES_SW[k], x - z / 2, y - z / 2, z, z);
-    if (i % 8000 === 7999) await prog(.62 + i / trees.length * .12, 'stromy');
   }
   await prog(.75, 'město');
   buildCity(g, mask, RC);
