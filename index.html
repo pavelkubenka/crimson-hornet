@@ -20,11 +20,12 @@
 <script>
 // chyba při startu se ukáže místo nekonečného načítání
 addEventListener('error', e => { const m = document.getElementById('loadMsg'); if (m) m.textContent = 'Chyba: ' + (e.message || e); });
+addEventListener('unhandledrejection', e => { const m = document.getElementById('loadMsg'); if (m) m.textContent = 'Chyba: ' + (e.reason && e.reason.message || e.reason); });
 </script>
 <script type="module">
 "use strict";
 // generování grafiky trvá na telefonu i několik sekund → mezi kroky necháme prohlížeč překreslit ukazatel průběhu
-const loadStep = msg => new Promise(r => { const m = document.getElementById('loadMsg'); if (m) m.textContent = msg; setTimeout(r, 40); });
+const loadStep = msg => new Promise(r => { const m = document.getElementById('loadMsg'); if (m) m.textContent = msg; setTimeout(r, 10); });
 await loadStep('Generuji krajinu… (1/3)');
 // =====================================================================
 //  CRIMSON HORNET — vertikální danmaku střílečka
@@ -187,10 +188,14 @@ const TREES = [0, 1, 2, 3].map(k => mk(32, 32, g => {
 const ROTOR_DISC = radial(96, [[0, 'rgba(20,20,16,.04)'], [.7, 'rgba(20,20,16,.12)'], [.96, 'rgba(30,30,24,.22)'], [1, 'rgba(0,0,0,0)']]);
 const TREE_SH =radial(32, [[0, 'rgba(0,10,0,.75)'], [.6, 'rgba(0,10,0,.45)'], [1, 'rgba(0,0,0,0)']]);
 
-function buildBG(){
+// Pozadí se generuje na jednom vysokém plátně v paměti (willReadFrequently = softwarové kreslení, bez limitu GPU
+// textur na mobilech) a pak se rozřeže na dlaždice BG_TILE px, které už GPU zvládne i na telefonu.
+const BG_TILE = 1000;
+async function buildBG(){
   const R = mulberry32(1337), RC = mulberry32(4242);
   const c = document.createElement('canvas'); c.width = W; c.height = BG_H;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const prog = (k, txt) => loadStep('Generuji krajinu… ' + Math.round(k * 100) + ' %' + (txt ? ' (' + txt + ')' : ''));
   const img = g.createImageData(W, BG_H), D = img.data;
   const mask = new Int16Array(W * BG_H);
   const isl = [];
@@ -236,8 +241,10 @@ function buildBG(){
       const i = (y * W + x) * 4; D[i] = r; D[i + 1] = gg; D[i + 2] = b; D[i + 3] = 255;
       mask[y * W + x] = d > 999 ? 999 : d < -999 ? -999 : d | 0;
     }
+    if (y % 500 === 499) await prog(y / BG_H * .6);
   }
   g.putImageData(img, 0, 0);
+  await prog(.62, 'stromy');
   // vlnky
   g.lineWidth = 1;
   for (let i = 0; i < 6300; i++){
@@ -263,7 +270,9 @@ function buildBG(){
     g.globalAlpha = .55; g.drawImage(TREE_SH, x - z / 2 + 4, y - z / 2 + 5, z, z);
     g.globalAlpha = 1; g.drawImage(TREES[k], x - z / 2, y - z / 2, z, z);
   }
+  await prog(.75, 'město');
   buildCity(g, mask, RC);
+  await prog(.95, 'lodě');
   // lodě: dvě na otevřeném moři na začátku, nákladní lodě u přístavu
   const water = (x, u, rr) => { for (const [dx, du] of [[0, 0], [rr, 0], [-rr, 0], [0, rr], [0, -rr]]){ const X = x + dx | 0, Y = BG_H - 1 - (u + du) | 0; if (X < 0 || X >= W || Y < 0 || Y >= BG_H || mask[Y * W + X] > -14) return false; } return true; };
   const ships = [[1000, 1150, 2, 54], [6820, 7330, 6, 70]];
@@ -284,7 +293,10 @@ function buildBG(){
     drawBoat(g, x, BG_H - 1 - u, Math.atan2(up ? -2 : 2, up ? dd : -dd), RC);
     placed++;
   }
-  return c;
+  const tiles = [];
+  for (let y = 0; y < BG_H; y += BG_TILE) tiles.push(mk(W, Math.min(BG_TILE, BG_H - y), q => q.drawImage(c, 0, y, W, q.canvas.height, 0, 0, W, q.canvas.height)));
+  c.width = c.height = 1;                        // uvolnit velké plátno
+  return tiles;
 }
 function riverX(u){ return 240 + 90 * Math.sin(u * 0.0021) + 45 * Math.sin(u * 0.0057 + 1); }
 
@@ -505,7 +517,7 @@ function buildCity(g, mask, R){
   const Y = u => BG_H - 1 - u;
   const y0 = Math.floor(Y(CITY_D + 60)), y1 = Math.ceil(Y(CITY_A - 60)), hC = y1 - y0;
   const L = document.createElement('canvas'); L.width = W; L.height = hC;
-  const c = L.getContext('2d'); c.translate(0, -y0);
+  const c = L.getContext('2d', { willReadFrequently: true }); c.translate(0, -y0);
   const land = (x, y) => { x = clamp(x | 0, 0, W - 1); y = clamp(y | 0, 0, BG_H - 1); return mask[y * W + x]; };
   const AV = 6, ST = 4.5;
   // síť ulic: třídy (vodorovně) a ulice; každé tři bloky jiná čtvrť s jiným rozestupem
@@ -623,7 +635,7 @@ function drawBoat(g, x, y, ang, R){
   g.fillStyle = '#5a8ab0'; g.fillRect(-2, -1, 3, 2);
   g.restore();
 }
-const BG = buildBG();
+const BG = await buildBG();
 await loadStep('Stavím letadla… (2/3)');
 const CLOUDS = [0, 1, 2].map(k => mk(280, 170, g => {
   const R = mulberry32(50 + k);
@@ -1907,8 +1919,16 @@ function update(){
 // ---------- VYKRESLOVÁNÍ ----------
 function drawBG(){
   const off = Math.floor(scroll % BG_H), sy = BG_H - off - H;
-  if (sy >= 0) ctx.drawImage(BG, 0, sy, W, H, 0, 0, W, H);
-  else { const h1 = -sy; ctx.drawImage(BG, 0, BG_H - h1, W, h1, 0, 0, W, h1); ctx.drawImage(BG, 0, 0, W, H - h1, 0, h1, W, H - h1); }
+  if (sy >= 0) bgBlit(sy, H, 0);
+  else { const h1 = -sy; bgBlit(BG_H - h1, h1, 0); bgBlit(0, H - h1, h1); }
+}
+// vykreslí pruh pozadí [sy, sy+h) na obrazovku od dy, přes hranice dlaždic
+function bgBlit(sy, h, dy){
+  while (h > 0){
+    const ti = Math.floor(sy / BG_TILE), ty = sy - ti * BG_TILE, t = BG[ti], hh = Math.min(h, t.height - ty);
+    ctx.drawImage(t, 0, ty, W, hh, 0, dy, W, hh);
+    sy += hh; dy += hh; h -= hh;
+  }
 }
 function drawBeam(x, y0, y1, hw, rgb, t, flare){
   if (y0 <= y1) return;
