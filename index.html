@@ -1554,7 +1554,38 @@ function textPop(x, y, s, col){ const p = { t: 'text', x, y, vx: 0, vy: -.6, lif
 
 // ---------- HERNÍ LOGIKA ----------
 function addCombo(n){ combo += n; comboT = 120; if (combo > maxCombo) maxCombo = combo; }
-function addScore(n){ score += Math.floor(n); if (score > hi) hi = score; }
+function addScore(n){
+  score += Math.floor(n); if (score > hi) hi = score;
+  // každých 2 000 000 bodů život navíc (max. 9 v záloze)
+  while (score >= nextExtend){
+    nextExtend += EXTEND_STEP;
+    if (P.lives >= LIVES_MAX) continue;
+    P.lives++; SFX.hyper();
+    extendFx.push({ t: 0, slot: P.lives - 2 });
+  }
+}
+const EXTEND_STEP = 2000000, LIVES_MAX = 10, EXT_HOLD = 50, EXT_FLY = 45;
+let nextExtend = EXTEND_STEP, extendFx = [];
+// cílové místo v řadě životů (když hráč mezitím umře, řada se zkrátí)
+const extSlot = f => Math.max(0, Math.min(f.slot, P.lives - 2));
+function updateExtend(){ for (const f of extendFx) f.t++; extendFx = extendFx.filter(f => f.t < EXT_HOLD + EXT_FLY); }
+function drawExtend(){
+  for (const f of extendFx){
+    const sx = 16 + extSlot(f) * 20, sy = 42, cx = W / 2, cy = H * .42;
+    let x = cx, y = cy, sc = 1.25;
+    if (f.t < 12) sc = 1.25 * easeOut(f.t / 12);
+    else if (f.t >= EXT_HOLD){ const k = easeInOut((f.t - EXT_HOLD) / EXT_FLY); x = lerp(cx, sx, k); y = lerp(cy, sy, k); sc = lerp(1.25, .36, k); }
+    if (f.t < EXT_HOLD){
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .55 + .25 * Math.sin(f.t * .4);
+      const gs = 120 * sc; ctx.drawImage(GLOW_R, x - gs / 2, y - gs / 2, gs, gs);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      if (f.t > 6) txt('EXTEND!', W / 2, cy + 48, 14, (f.t >> 2) % 2 ? '#fff' : '#8aff7a', 'center');
+    }
+    if (sc > .05) blitShip(x, y, 0, sc);
+  }
+}
+const easeOut = k => 1 - (1 - k) * (1 - k);
+const easeInOut = k => k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
 function cancelBullets(toStars){
   for (const b of bullets){
     if (toStars) items.push({ type: 'star', x: b.x, y: b.y, vx: rnd(-1.2, 1.2), vy: rnd(-2.5, -.5), t: 0 });
@@ -1627,18 +1658,18 @@ function startGame(){
   P = newPlayer();
   bullets = []; pshots = []; enemies = []; items = []; parts = [];
   score = 0; combo = 0; comboT = 0; maxCombo = 0; hyperG = 0; hyperT = 0; bombT = 0; loop = 0; stageT = 0; evIdx = 0; banner = null;
-  boss = null; clearT = 0; scroll = 0;
+  boss = null; clearT = 0; scroll = 0; nextExtend = EXTEND_STEP; extendFx = [];
   P.inv = 120; state = 'play'; stateT = 0; paused = false;
 }
 function toTitle(){
   P = newPlayer(); P.y = H - 130; P.entry = 0;
   bullets = []; pshots = []; enemies = []; items = []; parts = [];
-  boss = null; clearT = 0; banner = null; hyperT = 0; bombT = 0;
+  boss = null; clearT = 0; banner = null; hyperT = 0; bombT = 0; extendFx = [];
   state = 'title'; stateT = 0; paused = false;
 }
 function saveHi(){ try { localStorage.setItem('crimson_hornet_hi', '' + hi); } catch (e){} }
 function gameOver(){
-  stateT = 0; saveHi(); lastRank = -1;
+  stateT = 0; extendFx = []; saveHi(); lastRank = -1;
   const rank = board.findIndex(e => score > e.s);
   if (score > 0 && rank >= 0){
     // zápis do tabulky: 3 znaky, šipky ↑↓ mění znak, ←→ posun, mezerník/Enter potvrdí; písmena lze i psát
@@ -2043,7 +2074,7 @@ function update(){
     for (let i = 0; i < 2; i++){ const o = P.opts[i], off = OFF_SHOT[i]; o.x = lerp(o.x, P.x + off[0], .3); o.y = lerp(o.y, P.y + off[1], .3); }
     if (pressed.shot || pressed.start) startGame();
   } else if (state === 'play'){
-    runStage(); updatePlayer(); updateBomb();
+    runStage(); updatePlayer(); updateBomb(); updateExtend();
   } else if (state === 'over'){
     P.mode = 'none';
     if (stateT > 80 && (pressed.shot || pressed.start)) startGame();
@@ -2349,7 +2380,8 @@ function drawHUD(){
   txt('1P', 8, 8, 10, '#ff5a5a'); txt(String(score).padStart(10, '0'), 34, 8, 10, '#fff');
   txt('HI', 300, 8, 10, '#ffd23a'); txt(String(hi).padStart(10, '0'), W - 8, 8, 10, '#fff', 'right');
   // životy
-  for (let i = 0; i < P.lives - 1; i++) blitShip(16 + i * 20, 42, 0, .36);
+  for (let i = 0; i < P.lives - 1; i++) if (!extendFx.some(f => extSlot(f) === i)) blitShip(16 + i * 20, 42, 0, .36);
+  drawExtend();
   // bomby
   for (let i = 0; i < P.bombs; i++){ ctx.drawImage(ITEM_B, 8 + i * 24, H - 26, 22, 16); }
   // power
@@ -2557,7 +2589,7 @@ function tick(now){
 requestAnimationFrame(tick);
 document.getElementById('load').remove();
 // testovací háček
-window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get items(){ return items; },get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, get loop(){ return loop; }, set loop(v){ loop = v; },setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
+window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get items(){ return items; }, get score(){ return score; }, addScore, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, get loop(){ return loop; }, set loop(v){ loop = v; },setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
 </script>
 </body>
 </html>
