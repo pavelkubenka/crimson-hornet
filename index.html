@@ -1413,13 +1413,13 @@ function spawnRaven(x){
 }
 function spawnManta(side, y0){
   // side −1 = přilétá zleva
-  enemies.push({ type: 'manta', x: side < 0 ? -40 : W + 40, y: y0, dir: -side, hp: 14 * hpm(), hw: 30, hh: 18, t: 0, flash: 0, score: 2500, rot: 0, entered: true });
+  enemies.push({ type: 'manta', x: side < 0 ? -40 : W + 40, y: y0, dir: -side, hp: 14 * hpm(), hw: 22, hh: 30, t: 0, flash: 0, score: 2500, rot: 0, entered: true });
 }
 function spawnDart(x){
   enemies.push({ type: 'dart', x, y: -30, ty: rnd(90, 170), st: 0, t2: 0, ang: Math.PI / 2, v: 0, hp: 5 * hpm(), hw: 14, hh: 18, t: 0, flash: 0, score: 900, rot: 0 });
 }
-function spawnBehemoth(x, ty){
-  enemies.push({ type: 'behemoth', x, y: -90, tx: x, ty, st: 0, t2: 0, vy: 0, spin: 0, prop: 0, hp: 160 * hpm(), hw: 30, hh: 62, t: 0, flash: 0, score: 15000 });
+function spawnBehemoth(x, ty, hold = 560){
+  enemies.push({ type: 'behemoth', x, y: -90, tx: x, ty, hold, st: 0, t2: 0, vy: 0, spin: 0, prop: 0, hp: 160 * hpm(), hw: 30, hh: 62, t: 0, flash: 0, score: 15000 });
 }
 function spawnHive(x, ty){
   enemies.push({ type: 'hive', x, y: -60, tx: x, ty, st: 0, t2: 0, vy: 0, hp: 90 * hpm(), hw: 40, hh: 34, t: 0, flash: 0, score: 10000 });
@@ -1507,11 +1507,11 @@ function buildScript(){
   vee(6900, 7);
   // 2. kolo
   mantas(680); darts(2190, 3); mantas(2680); darts(3460, 4); mantas(4360); darts(6560, 4);
-  // 3. kolo
+  // 3. kolo – mimo titány a Ravena (titán zůstává až 1500 snímků, Raven 1150)
+  from(3, 200, () => spawnBehemoth(W / 2, 150));
   from(3, 930, () => spawnHive(320, 140));
-  from(3, 2240, () => spawnBehemoth(W / 2, 165));
-  from(3, 5420, () => spawnBehemoth(W / 2, 160));
-  from(3, 6540, () => spawnHive(170, 150));
+  from(3, 3100, () => spawnBehemoth(W / 2, 165, 420));   // až po odletu prvního titána
+  from(3, 5420, () => spawnHive(170, 150));             // Raven bývá touto dobou sestřelen
   at(BOSS_T - 220, () => { banner = { text: 'WARNING', sub: 'FLYING FORTRESS "AKAGANE" APPROACHING', t: 220, warn: true }; SFX.warn(); });
   at(BOSS_T, spawnBoss);
   return ev.sort((a, b) => a.t - b.t);
@@ -1916,7 +1916,7 @@ function updateEnemies(){
           if (q < 120 && e.t2 % 5 === 0){ e.spin += .19; for (let k = 0; k < 2; k++){ eShoot(e.x, e.y + 28, e.spin + k * Math.PI, 2.3, 'pink'); eShoot(e.x, e.y + 28, -e.spin + k * Math.PI + .6, 1.9, 'blue'); } }
           if (q === 140 || q === 160 || q === 180){ const a = aim(e.x, e.y + 58); for (let k = -2; k <= 2; k++) eShoot(e.x, e.y + 58, a + k * .16, 2.8, 'big'); }
         }
-        if (e.t2 > 560) e.st = 2;
+        if (e.t2 > e.hold) e.st = 2;
       } else { e.vy -= .03; e.y += e.vy; }
     } else if (e.type === 'hive'){
       if (e.st === 0){ e.y = lerp(e.y, e.ty, .025) + .3; if (e.t > 120){ e.st = 1; e.t2 = 0; } }
