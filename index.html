@@ -1581,7 +1581,11 @@ function drawExtend(){
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       if (f.t > 6) txt('EXTEND!', W / 2, cy + 48, 14, (f.t >> 2) % 2 ? '#fff' : '#8aff7a', 'center');
     }
+    // poloprůhledné, aby se nepletlo s hráčem; v řadě životů už plně viditelné
+    const k = f.t < EXT_HOLD ? 0 : (f.t - EXT_HOLD) / EXT_FLY;
+    ctx.globalAlpha = lerp(.5, 1, k * k);
     if (sc > .05) blitShip(x, y, 0, sc);
+    ctx.globalAlpha = 1;
   }
 }
 const easeOut = k => 1 - (1 - k) * (1 - k);
