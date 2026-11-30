@@ -952,6 +952,64 @@ const SPR_GUNSHIP = reliefSprite(116, 104, [
   { p: RR(-.7, 41, 1.4, 8, .6), c: '#1c1a16', z: 3, t: 1, r: .6, spec: .5 },
 ]);
 
+// ---------- MANTA: bezocasé křídlo, přelétá napříč a sype za sebou miny (2. kolo) ----------
+const SPR_MANTA = reliefSprite(72, 48, [
+  { p: SP([[0, 20], [10, 14], [34, -4], [35, -9], [26, -12], [12, -8], [6, -16], [0, -14]]), c: '#4d4a6a', z: 0, t: 1.4, r: 5, lin: true, spec: .35,
+    deco: g => { camo(g, 91, 7, '#3a3754', 2.5, 5); both(s => { POLY([[s * 30, -5], [s * 35, -9], [s * 34, -4], [s * 31, -2]])(g); g.fillStyle = '#c8322a'; g.fill(); });
+      both(s => { g.save(); g.translate(s * 21, -1); g.fillStyle = '#e9e4d0'; dia(2.8)(g); g.fill(); g.fillStyle = '#7a1a2a'; dia(1.7)(g); g.fill(); g.restore(); }); grime(g, 93, 50, .06, .9); },
+    grv: g => segs(g, mir([[8, 10, 30, -5], [14, 2, 14, -8], [24, -3, 24, -10]])) },
+  ...sides(s => ({ p: RR(s * 10 - 2.6, -15, 5.2, 10, 2.5), c: '#36344a', z: 1.2, t: 2.6, r: 2.2, spec: .45, deco: g => { g.fillStyle = '#0c0c12'; g.fillRect(s * 10 - 2, -15, 4, 1.5); } })),
+  { p: SP([[0, 22], [3.5, 18], [6, 6], [6, -12], [3.5, -17], [0, -17]]), c: '#5d5a7c', z: .6, t: 4, r: 4, spec: .35,
+    deco: g => { camo(g, 95, 3, '#47456a', 1.5, 3); g.fillStyle = '#c8322a'; g.fillRect(-6, -6, 12, 1.4); },
+    grv: g => segs(g, [[-6, 0, 6, 0], [-5.5, -10, 5.5, -10]]) },
+  GLASS(0, 11, 2.4, 5, 4.2, 1.6, true),
+]);
+
+// ---------- DART: útočný dron – zaměří hráče a vrhne se na něj (2. kolo) ----------
+const SPR_DART = reliefSprite(32, 44, [
+  { p: SP([[0, 4], [4, 4], [13, -10], [13, -14.5], [9, -14.5], [3, -8], [0, -8]]), c: '#3d4048', z: 0, t: 1, r: 2.5, lin: true, spec: .35,
+    deco: g => { camo(g, 101, 3, '#2c2e34', 1.5, 3); both(s => { g.fillStyle = '#ff8a1a'; g.fillRect(s * 11 - .8, -14.5, 1.6, 4); }); },
+    grv: g => segs(g, mir([[4, 1, 12, -12]])) },
+  { p: SP([[0, 16], [3, 14], [7.5, 8], [7, 5.5], [2.5, 8], [0, 8]]), c: '#363940', z: .3, t: .8, r: 1.5, lin: true, spec: .35 },
+  { p: SP([[0, 21], [1.8, 17], [3.4, 6], [3.6, -14], [2.6, -19], [0, -19]]), c: '#4a4e58', z: .6, t: 3.4, r: 3.4, spec: .4,
+    deco: g => { g.fillStyle = '#ff8a1a'; g.fillRect(-3.6, -4, 7.2, 1.2); g.fillStyle = '#1a1a1e'; POLY([[0, 21.5], [1.8, 17], [-1.8, 17]])(g); g.fill(); },
+    grv: g => segs(g, [[-3.4, 1, 3.4, 1], [-3.6, -10, 3.6, -10]]) },
+  { p: ELL(0, -19.5, 2.2, 1.4), c: '#55565e', z: 1, t: 1.5, r: 1, spec: .8, shin: 40 },
+  GLASS(0, 9, 1.8, 3.8, 3.6, 1.4),
+]);
+
+// ---------- BEHEMOTH: obrněná vzducholoď (3. kolo) ----------
+const BEH_PROP = 30;
+const SPR_BEHEMOTH = reliefSprite(84, 136, [
+  ...sides(s => ({ p: POLY([[s * 7, -44], [s * 31, -58], [s * 32, -66], [s * 9, -61]]), c: '#6a6c73', z: .5, t: 1.2, r: 2.5, lin: true, spec: .3,
+    deco: g => { g.fillStyle = '#b8221e'; POLY([[s * 26, -55], [s * 31, -58], [s * 32, -66], [s * 27, -63.5]])(g); g.fill(); } })),
+  ...sides(s => ({ p: RR(s * 17 - 9, -12, 18, 5, 2), c: '#55575e', z: 4, t: 1, r: 1.5, lin: true, spec: .3 })),
+  { p: ELL(0, 0, 25, 62), c: '#80838b', z: 1, t: 14, r: 22, spec: .35,
+    deco: g => { camo(g, 111, 8, 'rgba(60,62,70,.5)', 5, 11); g.fillStyle = '#9c1c1a'; g.fillRect(-26, 30, 52, 6); g.fillRect(-26, -42, 52, 4);
+      stencil(g, 'LZ-9', 0, -20, 8, 'rgba(235,232,220,.6)'); grime(g, 113, 200, .06, 1.3); },
+    grv: g => { const L = []; for (let y = -48; y <= 48; y += 12) L.push([-25, y, 25, y]); segs(g, L.concat(mir([[12, -56, 12, 56]]))); } },
+  ...sides(s => ({ p: RR(s * BEH_PROP - 4.5, -16, 9, 20, 4.5), c: '#4d4f56', z: 6, t: 4, r: 4, spec: .45, grv: g => segs(g, [[s * BEH_PROP - 4.5, -6, s * BEH_PROP + 4.5, -6]]) })),
+  { p: RR(-7.5, 2, 15, 32, 6), c: '#3e4048', z: 14, t: 3, r: 3, spec: .45,
+    deco: g => { g.fillStyle = '#f0b040'; for (let y = 8; y <= 24; y += 5) both(s => g.fillRect(s * 4.5 - 1, y, 2, 2.4)); } },
+  { p: ELL(0, 28, 5, 5), c: '#2c2f36', z: 17, t: 2, r: 2, spec: .6, shin: 40, deco: g => { g.fillStyle = '#c21818'; circ(g, 0, 30, 1.6); g.fill(); } },
+  { p: ELL(0, 58, 6, 3.5), c: '#5c5f66', z: 4, t: 3, r: 2, spec: .6, shin: 40 },
+], 2.5);
+
+// ---------- HIVE: nosič roje – vypouští vosy, po zničení se rozpadne (3. kolo) ----------
+const HIVE_BAY = 38;
+const SPR_HIVE = reliefSprite(100, 86, [
+  { p: RR(-40, -6, 80, 8, 3), c: '#857030', z: 2, t: 1.4, r: 2.5, lin: true, spec: .3, grv: g => segs(g, mir([[20, -6, 20, 2]])) },
+  ...sides(s => ({ p: RR(s * HIVE_BAY - 8, -18, 16, 32, 6), c: '#6d5c25', z: 4, t: 5, r: 5, spec: .35,
+    deco: g => { g.fillStyle = '#120e08'; g.beginPath(); g.ellipse(s * HIVE_BAY, 11, 5, 2.4, 0, 0, TAU); g.fill(); hazard(g, s * HIVE_BAY - 8, -14, 16, 3, 2); },
+    grv: g => segs(g, [[s * HIVE_BAY - 8, -4, s * HIVE_BAY + 8, -4]]) })),
+  ...sides(s => ({ p: ELL(s * 12, -33, 6, 4), c: '#3a3428', z: 2, t: 3, r: 2.5, spec: .5 })),
+  { p: SP([[0, 36], [16, 30], [28, 14], [30, -12], [21, -31], [0, -36]]), c: '#b0902e', z: 1, t: 9, r: 10, spec: .3,
+    deco: g => { g.fillStyle = 'rgba(34,28,16,.88)'; for (const y of [-24, -8, 8]) g.fillRect(-32, y, 64, 5); stencil(g, 'H-3', 0, 20, 6, 'rgba(40,30,16,.7)'); grime(g, 121, 140, .06, 1.1); },
+    grv: g => { const L = []; for (const y of [-16, 0, 16]) L.push([-30, y, 30, y]); segs(g, L.concat(mir([[14, -30, 20, 28]]))); } },
+  { p: ELL(0, -4, 9, 9), c: '#5a4a1c', z: 10, t: 3, r: 4, spec: .5, grv: g => segs(g, [[-9, -4, 9, -4], [0, -13, 0, 5]]) },
+  GLASS(0, 27, 7, 4, 10, 2, true),
+]);
+
 // ---------- RAVEN: létající křídlo, těžký bombardér (nos dolů) ----------
 const RAVEN_TUR = [[-50, -8], [50, -8], [-76, -14], [76, -14]];
 const SPR_RAVEN = (() => {
@@ -1353,9 +1411,22 @@ function spawnGunship(x, ty){
 function spawnRaven(x){
   enemies.push({ type: 'raven', x, bx: x, y: -70, hp: 420 * hpm(), maxhp: 420 * hpm(), hw: 92, hh: 34, t: 0, pt: 0, spin: 0, flash: 0, score: 30000, dying: 0 });
 }
+function spawnManta(side, y0){
+  // side −1 = přilétá zleva
+  enemies.push({ type: 'manta', x: side < 0 ? -40 : W + 40, y: y0, dir: -side, hp: 14 * hpm(), hw: 30, hh: 18, t: 0, flash: 0, score: 2500, rot: 0, entered: true });
+}
+function spawnDart(x){
+  enemies.push({ type: 'dart', x, y: -30, ty: rnd(90, 170), st: 0, t2: 0, ang: Math.PI / 2, v: 0, hp: 5 * hpm(), hw: 14, hh: 18, t: 0, flash: 0, score: 900, rot: 0 });
+}
+function spawnBehemoth(x, ty){
+  enemies.push({ type: 'behemoth', x, y: -90, tx: x, ty, st: 0, t2: 0, vy: 0, spin: 0, prop: 0, hp: 160 * hpm(), hw: 30, hh: 62, t: 0, flash: 0, score: 15000 });
+}
+function spawnHive(x, ty){
+  enemies.push({ type: 'hive', x, y: -60, tx: x, ty, st: 0, t2: 0, vy: 0, hp: 90 * hpm(), hw: 40, hh: 34, t: 0, flash: 0, score: 10000 });
+}
 function spawnBoss(){
   // velcí nepřátelé, kteří by ještě viseli na obrazovce, odletí
-  for (const e of enemies) if (!e.dying){ if (e.type === 'titan') e.t = Math.max(e.t, 1500); if (e.type === 'raven') e.t = Math.max(e.t, 1150); }
+  for (const e of enemies) if (!e.dying){ if (e.type === 'titan') e.t = Math.max(e.t, 1500); if (e.type === 'raven') e.t = Math.max(e.t, 1150); if (e.type === 'behemoth' || e.type === 'hive') e.st = 2; }
   const hp = 2600 * hpm();
   boss = { type: 'boss', x: W / 2, y: -160, hp, maxhp: hp, hw: 96, hh: 78, t: 0, pt: 0, phase: 1, pause: 0, spin: 0, spin2: 0, flash: 0, score: 300000, dying: 0, inv: true, pods: [] };
   enemies.push(boss);
@@ -1400,6 +1471,10 @@ function buildScript(){
   const jets = (t0, n, ty, gap = 16) => { for (let i = 0; i < n; i++) at(t0 + i * gap, () => spawnSwift(i % 2 ? rnd(W * .58, W - 40) : rnd(40, W * .42), ty + rnd(-20, 20))); };
   const gun = (t0, x, ty) => at(t0, () => spawnGunship(x, ty));
   const titan = t0 => { at(t0 - 160, () => { banner = { text: 'WARNING', sub: 'HEAVY BOMBER APPROACHING', t: 160, warn: true }; SFX.warn(); }); at(t0, spawnTitan); };
+  // noví nepřátelé jen od 2. (manta, dart) a od 3. kola (behemoth, hive)
+  const from = (n, t, fn) => at(t, () => { if (loop >= n - 1) fn(); });
+  const mantas = t0 => { from(2, t0, () => spawnManta(-1, rnd(90, 140))); from(2, t0 + 70, () => spawnManta(1, rnd(170, 230))); };
+  const darts = (t0, n) => { for (let i = 0; i < n; i++) from(2, t0 + i * 24, () => spawnDart(rnd(60, W - 60))); };
   const raven = t0 => { at(t0 - 160, () => { banner = { text: 'WARNING', sub: 'STEALTH BOMBER "RAVEN" APPROACHING', t: 160, warn: true }; SFX.warn(); }); at(t0, () => spawnRaven(W / 2)); };
   at(5, () => { banner = { text: 'MISSION ' + (loop + 1), sub: loop ? 'RANK UP — DANMAKU INTENSIFIES' : 'GET READY', t: 130 }; });
   // moře
@@ -1430,6 +1505,13 @@ function buildScript(){
   jets(6450, 2, 120, 30);
   gun(6720, 120, 200); gun(6750, 360, 200);
   vee(6900, 7);
+  // 2. kolo
+  mantas(680); darts(2190, 3); mantas(2680); darts(3460, 4); mantas(4360); darts(6560, 4);
+  // 3. kolo
+  from(3, 930, () => spawnHive(320, 140));
+  from(3, 2240, () => spawnBehemoth(W / 2, 165));
+  from(3, 5420, () => spawnBehemoth(W / 2, 160));
+  from(3, 6540, () => spawnHive(170, 150));
   at(BOSS_T - 220, () => { banner = { text: 'WARNING', sub: 'FLYING FORTRESS "AKAGANE" APPROACHING', t: 220, warn: true }; SFX.warn(); });
   at(BOSS_T, spawnBoss);
   return ev.sort((a, b) => a.t - b.t);
@@ -1496,10 +1578,14 @@ function kill(e){
   addCombo(1);
   const pts = e.score * (1 + combo * .1);
   addScore(pts);
-  if (e.type === 'wasp'){
+  if (e.type === 'wasp' || e.type === 'dart'){
     explode(e.x, e.y, 1); hyperG += .02;
     items.push({ type: 'star', x: e.x, y: e.y, vx: rnd(-1, 1), vy: -2, t: 0 });
   } else {
+    if (e.type === 'behemoth'){ for (let i = 0; i < 4; i++) explode(e.x + rnd(-20, 20), e.y + rnd(-50, 50), 2); items.push({ type: 'P', x: e.x, y: e.y + 20, t: 0 }); }
+    // nosič se rozpadne na čtyři vosy, které se rozletí a pak padají dolů
+    if (e.type === 'hive' && state === 'play') for (let i = 0; i < 4; i++){ const a = Math.PI * (.12 + i * .25), s = 3.2;
+      spawnWasp({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1.5, turnAt: 18, tvx: Math.cos(a) * 1.4, tvy: 3.6, fire: [34], score: 200, entered: true }); }
     explode(e.x, e.y, 2); hyperG += .09;
     textPop(e.x, e.y, '' + Math.floor(pts));
     for (const b of bullets){ const dx = b.x - e.x, dy = b.y - e.y; if (dx * dx + dy * dy < 110 * 110){ b.dead = true; items.push({ type: 'star', x: b.x, y: b.y, vx: rnd(-1, 1), vy: rnd(-2, 0), t: 0 }); } }
@@ -1800,6 +1886,50 @@ function updateEnemies(){
           }
         }
       } else { e.y -= (e.t - 1150) * .02; if (e.y < -120) e.dead = true; }
+    } else if (e.type === 'manta'){
+      // přelet napříč ve vlně; za sebou nechává pomalu klesající miny
+      const vx = e.dir * 2.4, vy = Math.cos(e.t * .03) * 1.1 + .15;
+      e.x += vx; e.y += vy; e.rot = Math.atan2(vy, vx) - Math.PI / 2;
+      if (e.x > 0 && e.x < W && canFire(e)){
+        if (e.t % 9 === 0){ const b = eShoot(e.x - Math.cos(e.rot + Math.PI / 2) * 14, e.y - Math.sin(e.rot + Math.PI / 2) * 14, Math.PI / 2, .9, 'blue'); b.acc = 1.02; b.max = 2.2 * spdMul(); }
+        if (e.t % 60 === 30){ const a = aim(e.x, e.y), n = 3 + Math.min(loop - 1, 1) * 2; for (let i = 0; i < n; i++) eShoot(e.x, e.y, a + (i - (n - 1) / 2) * .18, 3.4, 'pink'); }
+      }
+    } else if (e.type === 'dart'){
+      if (e.st === 0){
+        e.y = lerp(e.y, e.ty, .06) + .3; e.ang = aim(e.x, e.y);
+        if (e.t > 45){ e.st = 1; e.t2 = 0; }
+      } else if (e.st === 1){
+        // zaměřování (červená čára), posledních 14 snímků je směr zamčený
+        e.t2++; if (e.t2 < 30) e.ang = aim(e.x, e.y);
+        if (e.t2 >= 44){ e.st = 2; SFX.jet(); if (loop >= 2 && canFire(e)) ring(e.x, e.y, 8, 2.2, 'blue', e.ang); }
+      } else { e.v = Math.min(11, e.v + .7); e.x += Math.cos(e.ang) * e.v; e.y += Math.sin(e.ang) * e.v; }
+      e.rot = e.ang - Math.PI / 2;
+    } else if (e.type === 'behemoth'){
+      e.prop += .6;
+      if (e.st === 0){ e.y = lerp(e.y, e.ty, .02) + .25; if (e.t > 160){ e.st = 1; e.t2 = 0; } }
+      else if (e.st === 1){
+        e.t2++;
+        e.x = e.tx + Math.sin(e.t2 * .008) * 40; e.y = e.ty + Math.sin(e.t2 * .02) * 6;
+        if (canFire(e)){
+          const q = e.t2 % 200;
+          // z gondoly dvě protiběžné dvouramenné spirály, pak mířené koule z přídě
+          if (q < 120 && e.t2 % 5 === 0){ e.spin += .19; for (let k = 0; k < 2; k++){ eShoot(e.x, e.y + 28, e.spin + k * Math.PI, 2.3, 'pink'); eShoot(e.x, e.y + 28, -e.spin + k * Math.PI + .6, 1.9, 'blue'); } }
+          if (q === 140 || q === 160 || q === 180){ const a = aim(e.x, e.y + 58); for (let k = -2; k <= 2; k++) eShoot(e.x, e.y + 58, a + k * .16, 2.8, 'big'); }
+        }
+        if (e.t2 > 560) e.st = 2;
+      } else { e.vy -= .03; e.y += e.vy; }
+    } else if (e.type === 'hive'){
+      if (e.st === 0){ e.y = lerp(e.y, e.ty, .025) + .3; if (e.t > 120){ e.st = 1; e.t2 = 0; } }
+      else if (e.st === 1){
+        e.t2++;
+        e.x = e.tx + Math.sin(e.t2 * .012) * 50; e.y = e.ty + Math.sin(e.t2 * .025) * 8;
+        if (canFire(e)){
+          const q = e.t2 % 90;
+          if (q === 45) for (const s of [-1, 1]) spawnWasp({ x: e.x + s * HIVE_BAY, y: e.y + 14, vx: s * 1.4, vy: 2.2, turnAt: 26, tvx: clamp((P.x - e.x) * .008, -2, 2), tvy: 3.4, fire: [36], score: 200, entered: true });
+          if (q === 70 || q === 76 || q === 82){ const a = aim(e.x, e.y + 34); for (let k = -1; k <= 1; k++) eShoot(e.x, e.y + 34, a + k * .15, 3.4, 'blue'); }
+        }
+        if (e.t2 > 440) e.st = 2;
+      } else { e.vy -= .04; e.y += e.vy; }
     } else if (e.type === 'pod'){
       const b = e.parent;
       if (b.dead || b.dying){ if (b.dying) explode(e.x, e.y, 2); e.dead = true; continue; }
@@ -1812,9 +1942,9 @@ function updateEnemies(){
     } else if (e.type === 'boss'){
       updateBoss(e);
     }
-    if (e.type === 'wasp' || e.type === 'hornet' || e.type === 'swift' || e.type === 'gunship'){
+    if (e.type === 'wasp' || e.type === 'hornet' || e.type === 'swift' || e.type === 'gunship' || e.type === 'manta' || e.type === 'dart' || e.type === 'behemoth' || e.type === 'hive'){
       if (e.y > -40) e.entered = true;
-      if (e.y > H + 60 || e.x < -80 || e.x > W + 80 || (e.entered && e.y < -80)) e.dead = true;
+      if (e.y > H + 60 || e.x < -80 || e.x > W + 80 || (e.entered && e.y < -80 - (e.type === 'behemoth' ? 40 : 0))) e.dead = true;
     }
   }
   // kolize těla s hráčem
@@ -2022,6 +2152,10 @@ function drawEnemyShadow(e){
   else if (e.type === 'swift') drawSpr(SPR_SWIFT, e.x + 18, e.y + 28, e.rot, SPR_SWIFT.shadow, .7);
   else if (e.type === 'gunship') drawSpr(SPR_GUNSHIP, e.x + 14, e.y + 24, e.tilt * .08, SPR_GUNSHIP.shadow, .8);
   else if (e.type === 'raven') drawSpr(SPR_RAVEN, e.x + 26, e.y + 40, 0, SPR_RAVEN.shadow, .7);
+  else if (e.type === 'manta') drawSpr(SPR_MANTA, e.x + 18, e.y + 28, e.rot, SPR_MANTA.shadow, .7);
+  else if (e.type === 'dart') drawSpr(SPR_DART, e.x + 18, e.y + 28, e.rot, SPR_DART.shadow, .7);
+  else if (e.type === 'behemoth') drawSpr(SPR_BEHEMOTH, e.x + 26, e.y + 40, 0, SPR_BEHEMOTH.shadow, .7);
+  else if (e.type === 'hive') drawSpr(SPR_HIVE, e.x + 16, e.y + 26, 0, SPR_HIVE.shadow, .8);
   else if (e.type === 'boss') drawSpr(SPR_BOSS, e.x + 36, e.y + 54, 0, SPR_BOSS.shadow, .7);
   else if (e.type === 'pod') drawSpr(SPR_POD, e.x + 36 + e.ox * -.3, e.y + 54, 0, SPR_POD.shadow, .7);
   ctx.globalAlpha = 1;
@@ -2070,6 +2204,47 @@ function drawEnemy(e){
       ctx.restore();
     }
     ctx.restore();
+  } else if (e.type === 'manta'){
+    ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.rot);
+    ctx.globalCompositeOperation = 'lighter'; ctx.scale(1, -1);
+    for (const s of [-1, 1]) ctx.drawImage(JET_O, s * 10 - 3, 15, 6, 8 + Math.random() * 5);
+    ctx.restore(); ctx.globalCompositeOperation = 'source-over';
+    drawSpr(SPR_MANTA, e.x, e.y, e.rot, fl ? SPR_MANTA.flash : null);
+  } else if (e.type === 'dart'){
+    if (e.st === 1){
+      // zaměřovací paprsek – po zamčení bliká rychleji
+      const lock = e.t2 >= 30;
+      if (!lock || frame % 4 < 2){
+        ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.ang);
+        ctx.globalAlpha = lock ? .85 : .35 + .25 * Math.sin(e.t2 * .5); ctx.fillStyle = '#ff3030';
+        for (let d = 20; d < 900; d += 18) ctx.fillRect(d, -1, 10, 2);
+        ctx.restore(); ctx.globalAlpha = 1;
+      }
+    }
+    ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.rot);
+    ctx.globalCompositeOperation = 'lighter'; ctx.scale(1, -1);
+    ctx.drawImage(e.st === 2 ? JET_B : JET_O, -2.5, 19, 5, (e.st === 2 ? 18 : 7) + Math.random() * 5);
+    ctx.restore(); ctx.globalCompositeOperation = 'source-over';
+    drawSpr(SPR_DART, e.x, e.y, e.rot, fl ? SPR_DART.flash : null);
+  } else if (e.type === 'behemoth'){
+    drawSpr(SPR_BEHEMOTH, e.x, e.y, 0); if (fl){ ctx.globalAlpha = .4; drawSpr(SPR_BEHEMOTH, e.x, e.y, 0, SPR_BEHEMOTH.flash); ctx.globalAlpha = 1; }
+    for (const s of [-1, 1]){
+      ctx.save(); ctx.translate(e.x + s * BEH_PROP, e.y - 17);
+      ctx.drawImage(ROTOR_DISC, -11, -11, 22, 22);
+      for (let k = 0; k < 2; k++){ ctx.save(); ctx.rotate(s * e.prop + k * Math.PI); ctx.globalAlpha = .7; ctx.fillStyle = '#26282e'; ctx.fillRect(1.5, -1.3, 9.5, 2.6); ctx.restore(); }
+      ctx.globalAlpha = 1; circ(ctx, 0, 0, 2); ctx.fillStyle = '#3a3c44'; ctx.fill();
+      ctx.restore();
+    }
+    if (frame % 60 < 30){ ctx.globalCompositeOperation = 'lighter'; for (const s of [-1, 1]) ctx.drawImage(s < 0 ? GLOW_R : GLOW_G, e.x + s * 31 - 8, e.y - 62 - 8, 16, 16); ctx.globalCompositeOperation = 'source-over'; }
+  } else if (e.type === 'hive'){
+    drawSpr(SPR_HIVE, e.x, e.y, 0); if (fl){ ctx.globalAlpha = .45; drawSpr(SPR_HIVE, e.x, e.y, 0, SPR_HIVE.flash); ctx.globalAlpha = 1; }
+    ctx.globalCompositeOperation = 'lighter';
+    for (const s of [-1, 1]){ ctx.save(); ctx.translate(e.x + s * 12, e.y - 36); ctx.scale(1, -1); ctx.drawImage(JET_O, -4, 0, 8, 9 + Math.random() * 6); ctx.restore(); }
+    // zátoky se před vypuštěním vos rozžhaví
+    const q = e.st === 1 ? e.t2 % 90 : 0;
+    if (q > 20 && q < 50){ const g = 10 + (q - 20) * .6; for (const s of [-1, 1]) ctx.drawImage(GLOW_R, e.x + s * HIVE_BAY - g / 2, e.y + 11 - g / 2, g, g); }
+    const p = 14 + Math.sin(frame * .15) * 3; ctx.globalAlpha = .6; ctx.drawImage(GLOW_R, e.x - p / 2, e.y - 4 - p / 2, p, p); ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   } else if (e.type === 'raven'){
     if (e.dying > 0 && frame % 4 < 2) drawSpr(SPR_RAVEN, e.x, e.y, 0, SPR_RAVEN.flash);
     else { drawSpr(SPR_RAVEN, e.x, e.y, 0); if (fl){ ctx.globalAlpha = .35; drawSpr(SPR_RAVEN, e.x, e.y, 0, SPR_RAVEN.flash); ctx.globalAlpha = 1; } }
@@ -2318,7 +2493,7 @@ function render(){
   for (const c of clouds){ ctx.globalAlpha = .45; ctx.drawImage(CLOUDS[c.k], c.x, c.y, 280 * c.s, 170 * c.s); }
   ctx.globalAlpha = 1;
   for (const e of enemies) drawEnemyShadow(e);
-  const big = e => e.type === 'titan' || e.type === 'boss' || e.type === 'raven';
+  const big = e => e.type === 'titan' || e.type === 'boss' || e.type === 'raven' || e.type === 'behemoth' || e.type === 'hive';
   for (const e of enemies) if (big(e)) drawEnemy(e);
   for (const e of enemies) if (!big(e)) drawEnemy(e);
   drawItems();
@@ -2375,7 +2550,7 @@ function tick(now){
 requestAnimationFrame(tick);
 document.getElementById('load').remove();
 // testovací háček
-window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
+window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, get loop(){ return loop; }, set loop(v){ loop = v; },setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
 </script>
 </body>
 </html>
