@@ -2413,7 +2413,7 @@ function drawTitle(){
   ctx.lineWidth = 8; ctx.strokeStyle = '#1a0000';
   for (const [s, y] of [['CRIMSON', 120], ['HORNET', 172]]){ ctx.strokeText(s, W / 2, y); ctx.fillStyle = g; ctx.fillText(s, W / 2, y); }
   ctx.restore();
-  txt('— 8-BIT 弾幕 SHOOTING —', W / 2, 232, 15, '#ff7ae0', 'center', SANS);
+  txt('— DANMAKU SHOOTING —', W / 2, 232, 15, '#ff7ae0', 'center', SANS);
   if ((frame / 420 | 0) % 2 === 1){
     drawBoard(290, lastRank);
   } else {
