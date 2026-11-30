@@ -1547,8 +1547,7 @@ function gameOver(){
   const rank = board.findIndex(e => score > e.s);
   if (score > 0 && rank >= 0){
     // zápis do tabulky: 3 znaky, šipky ↑↓ mění znak, ←→ posun, mezerník/Enter potvrdí; písmena lze i psát
-    const prev = (() => { try { return localStorage.getItem('crimson_hornet_last') || 'AAA'; } catch (e){ return 'AAA'; } })();
-    entry = { rank, chars: [...prev.padEnd(3, 'A').slice(0, 3)].map(ch => Math.max(0, INIT_ABC.indexOf(ch))), pos: 0, t: 30 * 60, hold: 0 };
+    entry = { rank, chars: [0, 0, 0], pos: 0, t: 30 * 60, hold: 0 };   // vždy začíná na AAA
     state = 'entry';
   } else state = 'over';
 }
@@ -1563,7 +1562,6 @@ function finishEntry(){
   const name = entry.chars.map(i => INIT_ABC[i]).join('');
   board.splice(entry.rank, 0, { n: name, s: score, c: maxCombo, l: loop + 1 });
   board = board.slice(0, BOARD_N); saveBoard();
-  try { localStorage.setItem('crimson_hornet_last', name); } catch (e){}
   lastRank = entry.rank; entry = null;
   state = 'over'; stateT = 0; SFX.hyper();
 }
