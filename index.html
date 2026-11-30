@@ -1213,6 +1213,8 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === 'play') paused = true; });
+// na telefonu se při přepnutí aplikace / zhasnutí displeje „blur“ spustit nemusí → pauza i při skrytí stránky
+document.addEventListener('visibilitychange', () => { if (document.hidden){ for (const k in keys) keys[k] = false; if (state === 'play') paused = true; } });
 // ---------- DOTYKOVÉ OVLÁDÁNÍ ----------
 // tah prstem kdekoli = pohyb + střelba; tlačítka na obrazovce = laser (držet), bomba, hyper, pauza.
 // Víc prstů najednou: každý prst (pointer) má vlastní roli.
@@ -1260,7 +1262,10 @@ cv.addEventListener('pointermove', e => {
   touch.dx += (e.clientX - p.lx) / SC * 1.25; touch.dy += (e.clientY - p.ly) / SC * 1.25; p.lx = e.clientX; p.ly = e.clientY;
 });
 const endTouch = e => { ptrs.delete(e.pointerId); syncTouch(); };
-cv.addEventListener('pointerup', endTouch); cv.addEventListener('pointercancel', endTouch);
+// zvednutí prstu sledujeme na celém okně – i kdyby zachycení dotyku selhalo a prst skončil mimo plátno
+addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
+// při skrytí stránky zapomenout všechny prsty (návrat do hry nesmí najít „držený“ laser)
+document.addEventListener('visibilitychange', () => { if (document.hidden){ ptrs.clear(); syncTouch(); } });
 function drawTouchUI(){
   if (!touchUI || state !== 'play' || paused) return;
   const btn = (b, on, ready, dim) => {
@@ -2168,7 +2173,7 @@ function drawHUD(){
   for (let i = 0; i < 4; i++){ ctx.fillStyle = i < P.power ? '#ff5442' : 'rgba(255,255,255,.15)'; ctx.fillRect(40 + i * 12, H - 45, 9, 9); }
   // hyper
   const hx = W - 132, hy = H - 22;
-  txt(hyperT > 0 ? 'HYPER ON' : hyperG >= 1 ? 'HYPER [V]' : 'HYPER', hx, hy - 14, 8, hyperG >= 1 && frame % 20 < 10 ? '#fff' : '#ffb347');
+  txt(hyperT > 0 ? 'HYPER ON' : hyperG >= 1 ? (touchUI ? 'HYPER!' : 'HYPER [V]') : 'HYPER', hx, hy - 14, 8, hyperG >= 1 && frame % 20 < 10 ? '#fff' : '#ffb347');
   ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(hx, hy, 124, 9);
   const hk = hyperT > 0 ? hyperT / 600 : hyperG;
   const hg = ctx.createLinearGradient(hx, 0, hx + 124, 0); hg.addColorStop(0, '#ff3a1a'); hg.addColorStop(1, '#ffe14a');
@@ -2292,7 +2297,7 @@ function drawOver(){
   txt('MAX COMBO ' + maxCombo + ' HIT', W / 2, 192, 12, '#ffe36a', 'center');
   if (lastRank === 0) txt('NEW RECORD!', W / 2, 218, 12, frame % 20 < 10 ? '#ff7ae0' : '#7ae8ff', 'center');
   drawBoard(262, lastRank);
-  if (stateT > 80 && frame % 60 < 40) txt('PRESS Z — ZNOVU', W / 2, 520, 12, '#fff', 'center');
+  if (stateT > 80 && frame % 60 < 40) txt(touchUI ? 'TAP — ZNOVU' : 'PRESS Z — ZNOVU', W / 2, 520, 12, '#fff', 'center');
 }
 
 function render(){
