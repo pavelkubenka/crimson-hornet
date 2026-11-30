@@ -1557,11 +1557,10 @@ function addCombo(n){ combo += n; comboT = 120; if (combo > maxCombo) maxCombo =
 function addScore(n){
   score += Math.floor(n); if (score > hi) hi = score;
   // každých 2 000 000 bodů život navíc (max. 9 v záloze)
-  while (score >= nextExtend){
-    nextExtend += EXTEND_STEP;
-    if (P.lives >= LIVES_MAX) continue;
-    P.lives++; SFX.hyper();
-    extendFx.push({ t: 0, slot: P.lives - 2 });
+  // vždy jen jeden život najednou, i když velký bonus přeskočí víc hranic
+  if (score >= nextExtend){
+    nextExtend = (Math.floor(score / EXTEND_STEP) + 1) * EXTEND_STEP;
+    if (P.lives < LIVES_MAX){ P.lives++; SFX.hyper(); extendFx.push({ t: 0, slot: P.lives - 2 }); }
   }
 }
 const EXTEND_STEP = 2000000, LIVES_MAX = 10, EXT_HOLD = 50, EXT_FLY = 45;
