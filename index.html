@@ -187,20 +187,28 @@ const TREES = [0, 1, 2, 3].map(k => mk(32, 32, g => {
 }));
 const ROTOR_DISC = radial(96, [[0, 'rgba(20,20,16,.04)'], [.7, 'rgba(20,20,16,.12)'], [.96, 'rgba(30,30,24,.22)'], [1, 'rgba(0,0,0,0)']]);
 const TREE_SH =radial(32, [[0, 'rgba(0,10,0,.75)'], [.6, 'rgba(0,10,0,.45)'], [1, 'rgba(0,0,0,0)']]);
-// Stromy se kreslí desetitisíckrát do softwarového plátna pozadí. Kdyby zdroj ležel v GPU, telefon by ho
-// musel při každém kreslení stahovat zpět z grafiky (na Androidu to trvá „věčnost“) → kopie v paměti.
-const toSW = src => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0); return c; };
-const TREES_SW = TREES.map(toSW), TREE_SH_SW = toSW(TREE_SH);
-
-// Pozadí se generuje na jednom vysokém plátně v paměti (willReadFrequently = softwarové kreslení, bez limitu GPU
-// textur na mobilech) a pak se rozřeže na dlaždice BG_TILE px, které už GPU zvládne i na telefonu.
+// Pozadí (480×9000) se kreslí rovnou do dlaždic BG_TILE px. Jedno vysoké plátno telefon nezvládne:
+// překročí limit GPU a Chrome pak kreslí softwarově, kde každá operace trvá i desítky ms.
+// Dlaždice se o 4 řádky překrývají, aby na jejich styku při zmenšení do 8bit bufferu nevznikla linka.
 const BG_TILE = 1000;
+// kontext, který každé volání a nastavení přepošle do všech zadaných kontextů (souřadnice zůstávají „globální“)
+function multiCtx(ctxs){
+  return new Proxy(ctxs[0], {
+    get(t, k){ const v = t[k]; return typeof v === 'function' ? (...a) => { let r; for (const q of ctxs) r = q[k](...a); return r; } : v; },
+    set(t, k, v){ for (const q of ctxs) q[k] = v; return true; },
+  });
+}
 async function buildBG(){
   const R = mulberry32(1337), RC = mulberry32(4242);
-  const c = document.createElement('canvas'); c.width = W; c.height = BG_H;
-  const g = c.getContext('2d', { willReadFrequently: true });
+  const tiles = [], tctx = [], TY = [];
+  for (let y = 0; y < BG_H; y += BG_TILE){
+    const c = document.createElement('canvas'); c.width = W; c.height = Math.min(BG_TILE + 4, BG_H - y);
+    const q = c.getContext('2d'); q.translate(0, -y); tiles.push(c); tctx.push(q); TY.push(y);
+  }
+  const forY = (ya, yb, fn) => { for (let i = 0; i < tiles.length; i++) if (yb >= TY[i] && ya < TY[i] + tiles[i].height) fn(tctx[i]); };
+  const g = multiCtx(tctx);
   const prog = (k, txt) => loadStep('Generuji krajinu… ' + Math.round(k * 100) + ' %' + (txt ? ' (' + txt + ')' : ''));
-  const img = g.createImageData(W, BG_H), D = img.data;
+  const img = new ImageData(W, BG_H), D = img.data;
   const mask = new Int16Array(W * BG_H);
   const isl = [];
   const addIsl = (u0, u1, n) => { for (let i = 0; i < n; i++) isl.push({ x: R() * W, u: u0 + R() * (u1 - u0), r: 24 + R() * 48, ph: R() * 6.28, k: 3 + (R() * 4 | 0) }); };
@@ -247,7 +255,7 @@ async function buildBG(){
     }
     if (y % 500 === 499) await prog(y / BG_H * .6);
   }
-  g.putImageData(img, 0, 0);
+  for (let i = 0; i < tiles.length; i++) tctx[i].putImageData(img, 0, -TY[i], 0, TY[i], W, tiles[i].height);
   await prog(.62, 'stromy');
   // vlnky
   // průběžný výpis po stovkách: obrazovku obnovíme nejvýš ~8× za sekundu, aby výpis nebrzdil
@@ -258,9 +266,8 @@ async function buildBG(){
     await tick(i, 'vlny ' + i + ' / 6300');
     const x = R() * W, y = R() * BG_H | 0, d = mask[y * W + (x | 0)];
     if (d > -5) continue;
-    const s = 3 + R() * 7;
-    g.strokeStyle = `rgba(210,235,255,${(d > -40 ? .2 : .1) + R() * .08})`;
-    g.beginPath(); g.moveTo(x - s, y); g.quadraticCurveTo(x, y - s * .35, x + s, y); g.stroke();
+    const s = 3 + R() * 7, col = `rgba(210,235,255,${(d > -40 ? .2 : .1) + R() * .08})`;
+    forY(y - s, y + 1, q => { q.strokeStyle = col; q.beginPath(); q.moveTo(x - s, y); q.quadraticCurveTo(x, y - s * .35, x + s, y); q.stroke(); });
   }
   // stromy (ve městě jen v parcích a zahradách)
   const trees = [];
@@ -278,11 +285,13 @@ async function buildBG(){
   for (let i = 0; i < trees.length; i++){
     if (i % 100 === 0 && performance.now() - lastT > 120){ await prog(.62 + i / trees.length * .12, 'kreslím stromy ' + i + ' / ' + trees.length); lastT = performance.now(); }
     const [x, y, k, s] = trees[i], z = 32 * s;
-    g.globalAlpha = .55; g.drawImage(TREE_SH_SW, x - z / 2 + 4, y - z / 2 + 5, z, z);
-    g.globalAlpha = 1; g.drawImage(TREES_SW[k], x - z / 2, y - z / 2, z, z);
+    forY(y - z / 2 - 1, y + z / 2 + 6, q => {
+      q.globalAlpha = .55; q.drawImage(TREE_SH, x - z / 2 + 4, y - z / 2 + 5, z, z);
+      q.globalAlpha = 1; q.drawImage(TREES[k], x - z / 2, y - z / 2, z, z);
+    });
   }
   await prog(.75, 'město');
-  buildCity(g, mask, RC);
+  buildCity(g, tiles, tctx, TY, mask, RC);
   await prog(.95, 'lodě');
   // lodě: dvě na otevřeném moři na začátku, nákladní lodě u přístavu
   const water = (x, u, rr) => { for (const [dx, du] of [[0, 0], [rr, 0], [-rr, 0], [0, rr], [0, -rr]]){ const X = x + dx | 0, Y = BG_H - 1 - (u + du) | 0; if (X < 0 || X >= W || Y < 0 || Y >= BG_H || mask[Y * W + X] > -14) return false; } return true; };
@@ -304,10 +313,6 @@ async function buildBG(){
     drawBoat(g, x, BG_H - 1 - u, Math.atan2(up ? -2 : 2, up ? dd : -dd), RC);
     placed++;
   }
-  const tiles = [];
-  // dlaždice se o pár řádků překrývají, aby na jejich styku při zmenšení do 8bit bufferu nevznikla linka
-  for (let y = 0; y < BG_H; y += BG_TILE) tiles.push(mk(W, Math.min(BG_TILE + 4, BG_H - y), q => q.drawImage(c, 0, y, W, q.canvas.height, 0, 0, W, q.canvas.height)));
-  c.width = c.height = 1;                        // uvolnit velké plátno
   return tiles;
 }
 function riverX(u){ return 240 + 90 * Math.sin(u * 0.0021) + 45 * Math.sin(u * 0.0057 + 1); }
@@ -332,8 +337,8 @@ function carAt(c, x, y, hor, R){
 }
 function treeAt(c, x, y, s, R){
   const z = 32 * s;
-  c.globalAlpha = .55; c.drawImage(TREE_SH_SW, x - z / 2 + 3, y - z / 2 + 4, z, z);
-  c.globalAlpha = 1; c.drawImage(TREES_SW[R() * 4 | 0], x - z / 2, y - z / 2, z, z);
+  c.globalAlpha = .55; c.drawImage(TREE_SH, x - z / 2 + 3, y - z / 2 + 4, z, z);
+  c.globalAlpha = 1; c.drawImage(TREES[R() * 4 | 0], x - z / 2, y - z / 2, z, z);
 }
 function helipad(c, cx, cy, r){
   circ(c, cx, cy, r); c.fillStyle = '#3c4046'; c.fill();
@@ -525,11 +530,13 @@ function warehouses(c, x, y, w, h, R){
     pitched(c, b.x, b.y, b.w, rh, b.col);
   }
 }
-function buildCity(g, mask, R){
+function buildCity(g, tiles, tctx, TY, mask, R){
   const Y = u => BG_H - 1 - u;
-  const y0 = Math.floor(Y(CITY_D + 60)), y1 = Math.ceil(Y(CITY_A - 60)), hC = y1 - y0;
-  const L = document.createElement('canvas'); L.width = W; L.height = hC;
-  const c = L.getContext('2d', { willReadFrequently: true }); c.translate(0, -y0);
+  const y0 = Math.floor(Y(CITY_D + 60)), y1 = Math.ceil(Y(CITY_A - 60));
+  // město se kreslí do vlastní vrstvy (po dlaždicích), ořízne se maskou pevniny a pak se položí na pozadí
+  const idx = TY.map((_, i) => i).filter(i => TY[i] < y1 && TY[i] + tiles[i].height > y0);
+  const layers = idx.map(i => { const L = document.createElement('canvas'); L.width = W; L.height = tiles[i].height; const q = L.getContext('2d'); q.translate(0, -TY[i]); return q; });
+  const c = multiCtx(layers);
   const land = (x, y) => { x = clamp(x | 0, 0, W - 1); y = clamp(y | 0, 0, BG_H - 1); return mask[y * W + x]; };
   const AV = 6, ST = 4.5;
   // síť ulic: třídy (vodorovně) a ulice; každé tři bloky jiná čtvrť s jiným rozestupem
@@ -595,11 +602,13 @@ function buildCity(g, mask, R){
     else cityBlock(c, ix, iy, iw, ih, b.df, R);
   }
   // oříznutí podle pevniny (ulice končí na nábřeží)
-  const mi = new ImageData(W, hC);
-  for (let y = 0; y < hC; y++) for (let x = 0; x < W; x++){ const d = mask[(y + y0) * W + x]; mi.data[(y * W + x) * 4 + 3] = d >= 7 ? 255 : d <= 5 ? 0 : 128; }
-  const MC = mk(W, hC, q => q.putImageData(mi, 0, 0));
-  c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'destination-in'; c.drawImage(MC, 0, 0); c.globalCompositeOperation = 'source-over';
-  g.drawImage(L, 0, y0);
+  idx.forEach((ti, n) => {
+    const q = layers[n], h = tiles[ti].height, mi = new ImageData(W, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < W; x++){ const d = mask[(y + TY[ti]) * W + x]; mi.data[(y * W + x) * 4 + 3] = d >= 7 ? 255 : d <= 5 ? 0 : 128; }
+    const MC = mk(W, h, m => m.putImageData(mi, 0, 0));
+    q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'destination-in'; q.drawImage(MC, 0, 0); q.globalCompositeOperation = 'source-over';
+    const t = tctx[ti]; t.save(); t.setTransform(1, 0, 0, 1, 0, 0); t.drawImage(q.canvas, 0, 0); t.restore();
+  });
   // mosty přes řeku v ose tříd
   for (const u of rows){
     if (cityF(u) < .1) continue;
