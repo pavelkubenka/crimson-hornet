@@ -24,7 +24,7 @@ addEventListener('error', e => { const m = document.getElementById('loadMsg'); i
 <script type="module">
 "use strict";
 // generování grafiky trvá na telefonu i několik sekund → mezi kroky necháme prohlížeč překreslit ukazatel průběhu
-const loadStep = msg => new Promise(r => { const m = document.getElementById('loadMsg'); if (m) m.textContent = msg; requestAnimationFrame(() => setTimeout(r, 0)); });
+const loadStep = msg => new Promise(r => { const m = document.getElementById('loadMsg'); if (m) m.textContent = msg; setTimeout(r, 40); });
 await loadStep('Generuji krajinu… (1/3)');
 // =====================================================================
 //  CRIMSON HORNET — vertikální danmaku střílečka
