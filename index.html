@@ -1168,11 +1168,68 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === 'play') paused = true; });
-const touch = { active: false, lx: 0, ly: 0, dx: 0, dy: 0 };
-cv.addEventListener('pointerdown', e => { initAudio(); touch.active = true; touch.lx = e.clientX; touch.ly = e.clientY; if (state !== 'play') pressed.start = true; cv.setPointerCapture(e.pointerId); e.preventDefault(); });
-cv.addEventListener('pointermove', e => { if (!touch.active) return; touch.dx += (e.clientX - touch.lx) / SC * 1.25; touch.dy += (e.clientY - touch.ly) / SC * 1.25; touch.lx = e.clientX; touch.ly = e.clientY; });
-const endTouch = () => { touch.active = false; };
+// ---------- DOTYKOVÉ OVLÁDÁNÍ ----------
+// tah prstem kdekoli = pohyb + střelba; tlačítka na obrazovce = laser (držet), bomba, hyper, pauza.
+// Víc prstů najednou: každý prst (pointer) má vlastní roli.
+const touch = { active: false, laser: false, dx: 0, dy: 0 };
+let touchUI = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+const TBTN = { laser: { x: 52, y: H - 112, r: 32, label: 'LASER' }, bomb: { x: W - 52, y: H - 104, r: 32, label: 'BOMB' },
+  hyper: { x: W - 52, y: H - 178, r: 26, label: 'HYPER' }, pause: { x: W - 26, y: 66, r: 18, label: 'II' } };
+const ENTRY_BX = W / 2 - 84, ENTRY_Y0 = 240, ENTRY_OK = { x: W / 2 + 104, y: ENTRY_Y0 + 8, w: 56, h: 44 };
+const ptrs = new Map();
+const inBtn = (b, x, y) => (x - b.x) ** 2 + (y - b.y) ** 2 < (b.r + 8) ** 2;
+function logicalPos(e){ const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / SC, (e.clientY - r.top) / SC]; }
+function syncTouch(){ touch.active = false; touch.laser = false; for (const p of ptrs.values()){ if (p.kind === 'drag') touch.active = true; if (p.kind === 'laser') touch.laser = true; } }
+function entryTap(x, y){
+  if (!entry || stateT < 30) return;
+  if (touchUI && x >= ENTRY_OK.x && x <= ENTRY_OK.x + ENTRY_OK.w && y >= ENTRY_OK.y - 6 && y <= ENTRY_OK.y + ENTRY_OK.h + 6){ finishEntry(); return; }
+  for (let i = 0; i < 3; i++){
+    const cx = ENTRY_BX + i * 56 + 28;
+    if (Math.abs(x - cx) > 27) continue;
+    if (y >= ENTRY_Y0 - 44 && y < ENTRY_Y0){ entry.pos = i; entryStep(1); }
+    else if (y >= ENTRY_Y0 && y <= ENTRY_Y0 + 60){ if (entry.pos !== i) entryMove(i - entry.pos); }
+    else if (y > ENTRY_Y0 + 60 && y <= ENTRY_Y0 + 104){ entry.pos = i; entryStep(-1); }
+  }
+}
+cv.addEventListener('pointerdown', e => {
+  initAudio(); e.preventDefault();
+  if (e.pointerType !== 'mouse') touchUI = true;
+  const [x, y] = logicalPos(e);
+  let kind = 'drag';
+  if (paused){ pressed.pause = true; kind = 'btn'; }
+  else if (state === 'play'){
+    if (touchUI){
+      if (inBtn(TBTN.pause, x, y)){ pressed.pause = true; kind = 'btn'; }
+      else if (inBtn(TBTN.bomb, x, y)){ pressed.bomb = true; kind = 'btn'; }
+      else if (inBtn(TBTN.hyper, x, y)){ pressed.hyper = true; kind = 'btn'; }
+      else if (inBtn(TBTN.laser, x, y)) kind = 'laser';
+    }
+  } else if (state === 'entry'){ entryTap(x, y); kind = 'btn'; }
+  else pressed.start = true;
+  ptrs.set(e.pointerId, { kind, lx: e.clientX, ly: e.clientY });
+  syncTouch();
+  try { cv.setPointerCapture(e.pointerId); } catch (err){}
+});
+cv.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p || p.kind !== 'drag') return;
+  touch.dx += (e.clientX - p.lx) / SC * 1.25; touch.dy += (e.clientY - p.ly) / SC * 1.25; p.lx = e.clientX; p.ly = e.clientY;
+});
+const endTouch = e => { ptrs.delete(e.pointerId); syncTouch(); };
 cv.addEventListener('pointerup', endTouch); cv.addEventListener('pointercancel', endTouch);
+function drawTouchUI(){
+  if (!touchUI || state !== 'play' || paused) return;
+  const btn = (b, on, ready, dim) => {
+    ctx.globalAlpha = dim ? .3 : on ? .75 : .5;
+    circ(ctx, b.x, b.y, b.r); ctx.fillStyle = on ? 'rgba(120,190,255,.45)' : ready ? 'rgba(255,170,60,.4)' : 'rgba(10,12,24,.45)'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = ready && frame % 20 < 10 ? '#fff' : on ? '#9fd4ff' : 'rgba(255,255,255,.6)'; ctx.stroke();
+    txt(b.label, b.x, b.y - (b.r > 20 ? 5 : 6), b.r > 28 ? 10 : b.r > 20 ? 9 : 12, '#fff', 'center');
+    ctx.globalAlpha = 1;
+  };
+  btn(TBTN.laser, touch.laser, false, false);
+  btn(TBTN.bomb, bombT > 0, false, P.bombs <= 0);
+  btn(TBTN.hyper, hyperT > 0, hyperG >= 1 && hyperT <= 0, hyperG < 1 && hyperT <= 0);
+  btn(TBTN.pause, false, false, false);
+}
 function pollPad(){
   const pads = navigator.getGamepads ? navigator.getGamepads() : null, p = pads && pads[0];
   for (const k in pad) pad[k] = false;
@@ -1501,7 +1558,7 @@ function updatePlayer(){
     }
     P.mode = 'none'; return;
   }
-  const laser = inp('laser'), shot = inp('shot') || touch.active;
+  const laser = inp('laser') || touch.laser, shot = inp('shot') || touch.active;
   P.mode = laser ? 'laser' : shot ? 'shot' : 'none';
   if (P.entry > 0){
     P.entry--; P.y = lerp(P.y, H - 120, .07); P.bank = lerp(P.bank, 0, .2);
@@ -2122,12 +2179,14 @@ function drawTitle(){
   if ((frame / 420 | 0) % 2 === 1){
     drawBoard(290, lastRank);
   } else {
-    const lines = [['Šipky / WASD', 'pohyb'], ['Z / Mezerník', 'střelba (vějíř)'], ['X / Shift', 'laser + pomalý pohyb'], ['C', 'bomba'], ['V', 'hyper (když je nabitý)'], ['P / Esc  ·  M', 'pauza  ·  hudba'], ['G', 'velikost kostiček']];
+    const lines = touchUI
+      ? [['Tah prstem', 'pohyb + střelba'], ['LASER (držet)', 'laser'], ['BOMB', 'bomba'], ['HYPER', 'hyper (když je nabitý)'], ['II', 'pauza']]
+      : [['Šipky / WASD', 'pohyb'], ['Z / Mezerník', 'střelba (vějíř)'], ['X / Shift', 'laser + pomalý pohyb'], ['C', 'bomba'], ['V', 'hyper (když je nabitý)'], ['P / Esc  ·  M', 'pauza  ·  hudba'], ['G', 'velikost kostiček']];
     let y = 300;
     for (const [k, v] of lines){ txt(k, W / 2 - 12, y, 15, '#ffd23a', 'right', SANS); txt(v, W / 2 + 12, y, 15, '#e8ecff', 'left', SANS); y += 26; }
     txt('Řetěz zásahů = COMBO. Laser na velké cíle ho žene nahoru.', W / 2, y + 8, 12, '#9fb4d8', 'center', SANS);
   }
-  if (frame % 60 < 40) txt('PRESS Z TO START', W / 2, H - 110 - 70, 14, '#fff', 'center');
+  if (frame % 60 < 40) txt(touchUI ? 'TAP TO START' : 'PRESS Z TO START', W / 2, H - 110 - 70, 14, '#fff', 'center');
   txt('HI ' + String(hi).padStart(10, '0'), W / 2, H - 30, 9, '#ffd23a', 'center');
 }
 const RANK_ORD = ['1ST', '2ND', '3RD', '4TH', '5TH'], RANK_COL = ['#ffd23a', '#dfe3ec', '#e39a62', '#9fb4d8', '#9fb4d8'];
@@ -2158,10 +2217,19 @@ function drawEntry(){
     ctx.strokeStyle = cur ? (frame % 20 < 10 ? '#ff7ae0' : '#fff') : 'rgba(255,255,255,.3)'; ctx.lineWidth = 2; ctx.strokeRect(x - 23, y0 + 1, 46, 58);
     const ch = INIT_ABC[e.chars[i]];
     txt(ch === ' ' ? '_' : ch, x, y0 + 14, 32, cur ? '#fff' : '#ffd23a', 'center');
-    if (cur && stateT >= 30){ txt('▲', x, y0 - 22, 14, '#ff7ae0', 'center', SANS); txt('▼', x, y0 + 64, 14, '#ff7ae0', 'center', SANS); }
+    if ((cur || touchUI) && stateT >= 30){ const ac = cur ? '#ff7ae0' : 'rgba(255,122,224,.45)', as = touchUI ? 20 : 14; txt('▲', x, y0 - 8 - as, as, ac, 'center', SANS); txt('▼', x, y0 + 64, as, ac, 'center', SANS); }
   }
-  txt('Piš písmena, nebo ↑↓ vyber znak a ←→ posuň kurzor', W / 2, 346, 13, '#9fb4d8', 'center', SANS);
-  txt('Mezerník / Enter = potvrdit  ·  Backspace = zpět', W / 2, 366, 13, '#9fb4d8', 'center', SANS);
+  if (touchUI){
+    const o = ENTRY_OK;
+    ctx.fillStyle = 'rgba(122,232,255,.18)'; ctx.fillRect(o.x, o.y, o.w, o.h);
+    ctx.strokeStyle = stateT >= 30 ? '#7ae8ff' : 'rgba(255,255,255,.3)'; ctx.lineWidth = 2; ctx.strokeRect(o.x + 1, o.y + 1, o.w - 2, o.h - 2);
+    txt('OK', o.x + o.w / 2, o.y + 15, 14, '#fff', 'center');
+    txt('Ťukni na ▲ ▼ pro změnu znaku', W / 2, 346, 13, '#9fb4d8', 'center', SANS);
+    txt('OK = uložit do tabulky', W / 2, 366, 13, '#9fb4d8', 'center', SANS);
+  } else {
+    txt('Piš písmena, nebo ↑↓ vyber znak a ←→ posuň kurzor', W / 2, 346, 13, '#9fb4d8', 'center', SANS);
+    txt('Mezerník / Enter = potvrdit  ·  Backspace = zpět', W / 2, 366, 13, '#9fb4d8', 'center', SANS);
+  }
   const s = Math.ceil(e.t / 60);
   txt('TIME ' + String(s).padStart(2, '0'), W / 2, 396, 10, s <= 10 && frame % 20 < 10 ? '#ff3a3a' : '#fff', 'center');
   drawBoard(436, -1);
@@ -2216,10 +2284,11 @@ function render(){
   if (flash > 0){ ctx.fillStyle = `rgba(255,255,255,${flash * .42})`; ctx.fillRect(0, 0, W, H); } // tlumeno kvůli fotosenzitivitě
   ctx.drawImage(VIGNETTE, 0, 0);
   if (state === 'play' || state === 'over' || state === 'entry'){ drawHUD(); drawBanner(); }
+  drawTouchUI();
   if (state === 'entry') drawEntry();
   if (state === 'title') drawTitle();
   if (state === 'over') drawOver();
-  if (paused){ ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, 0, W, H); txt('PAUSE', W / 2, H / 2 - 16, 28, '#fff', 'center'); txt('P / Esc = pokračovat', W / 2, H / 2 + 30, 14, '#9fb4d8', 'center', SANS); }
+  if (paused){ ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, 0, W, H); txt('PAUSE', W / 2, H / 2 - 16, 28, '#fff', 'center'); txt(touchUI ? 'Ťukni pro pokračování' : 'P / Esc = pokračovat', W / 2, H / 2 + 30, 14, '#9fb4d8', 'center', SANS); }
   if (AU.muteMusic && state !== 'title') txt('♪ OFF', W - 8, 48, 8, '#888', 'right', PIX);
 }
 
