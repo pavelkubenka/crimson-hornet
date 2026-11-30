@@ -1550,7 +1550,7 @@ function hitSpark(x, y, col){
   parts.push({ t: 'fire', x, y, vx: 0, vy: -1, life: 6, max: 8, size: 14 });
   for (let i = 0; i < 2; i++){ const a = -Math.PI / 2 + rnd(-1.2, 1.2), s = rnd(3, 7); parts.push({ t: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 8, max: 10, col }); }
 }
-function textPop(x, y, s, col){ parts.push({ t: 'text', x, y, vx: 0, vy: -.6, life: 70, max: 70, s, col: col || '#ffe36a' }); }
+function textPop(x, y, s, col){ const p = { t: 'text', x, y, vx: 0, vy: -.6, life: 70, max: 70, s, col: col || '#ffe36a' }; parts.push(p); return p; }
 
 // ---------- HERNÍ LOGIKA ----------
 function addCombo(n){ combo += n; comboT = 120; if (combo > maxCombo) maxCombo = combo; }
@@ -1995,7 +1995,9 @@ function updateItems(){
       if (dx * dx + dy * dy < 24 * 24){
         it.dead = true;
         if (it.type === 'star'){ addScore(100 * (1 + loop) + combo * 2); SFX.star(); }
-        else if (it.type === 'P'){ if (P.power < 4){ P.power++; textPop(P.x, P.y - 30, P.power === 4 ? 'MAX POWER' : 'POWER UP', '#ff8a6a'); } else { addScore(10000); textPop(P.x, P.y - 30, '10000'); } SFX.item(); }
+        else if (it.type === 'P'){ if (P.power < 4){ P.power++;
+          if (P.power === 4){ const p = textPop(P.x, P.y - 34, 'MAX POWER', '#ff8a6a'); p.blink = true; p.life = p.max = 120; p.vy = -.4; }
+          else textPop(P.x, P.y - 30, 'POWER UP', '#ff8a6a'); } else { addScore(10000); textPop(P.x, P.y - 30, '10000'); } SFX.item(); }
         else if (it.type === 'B'){ P.bombs = Math.min(6, P.bombs + 1); textPop(P.x, P.y - 30, 'BOMB +1', '#8aff7a'); SFX.item(); }
       }
     }
@@ -2517,7 +2519,12 @@ function render(){
   // zvětšení bufferu na obrazovku bez vyhlazení
   ctx = MAIN;
   MAIN.imageSmoothingEnabled = false; MAIN.drawImage(LOW, 0, 0, W, H); MAIN.imageSmoothingEnabled = true;
-  for (const p of parts) if (p.t === 'text'){ ctx.globalAlpha = Math.min(1, p.life / 20); txt(p.s, p.x, p.y, 10, p.col, 'center'); }
+  for (const p of parts) if (p.t === 'text'){
+    ctx.globalAlpha = Math.min(1, p.life / 20);
+    // MAX POWER bliká střídavě bílou a červenou, je větší a nevyjede za okraj obrazovky
+    if (p.blink) txt(p.s, clamp(p.x, 70, W - 70), p.y, 14, (p.life >> 2) % 2 ? '#fff' : p.col, 'center');
+    else txt(p.s, p.x, p.y, 10, p.col, 'center');
+  }
   ctx.globalAlpha = 1;
   if (flash > 0){ ctx.fillStyle = `rgba(255,255,255,${flash * .42})`; ctx.fillRect(0, 0, W, H); } // tlumeno kvůli fotosenzitivitě
   ctx.drawImage(VIGNETTE, 0, 0);
@@ -2550,7 +2557,7 @@ function tick(now){
 requestAnimationFrame(tick);
 document.getElementById('load').remove();
 // testovací háček
-window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, get loop(){ return loop; }, set loop(v){ loop = v; },setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
+window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get items(){ return items; },get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, get loop(){ return loop; }, set loop(v){ loop = v; },setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
 </script>
 </body>
 </html>
