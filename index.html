@@ -1117,7 +1117,8 @@ const PROG = [[45, 0], [41, 1], [43, 1], [40, 0], [45, 0], [41, 1], [38, 0], [40
 const BOSS_PROG = [[40, 0], [40, 0], [41, 1], [41, 1], [43, 1], [43, 1], [39, 1], [47, 1]];
 const LEAD = [69, -1, 72, -1, 76, -1, 74, 72, 71, -1, -1, 69, 71, -1, 72, -1];
 function playStep(st, t){
-  const D = AU.mus, bar = (st >> 4) % 8, s = st % 16, [root, maj] = (boss ? BOSS_PROG : PROG)[bar];
+  const bm = boss && state === 'play';
+  const D = AU.mus, bar = (st >> 4) % 8, s = st % 16, [root, maj] = (bm ? BOSS_PROG : PROG)[bar];
   if (s % 4 === 0) sTone(150, .16, 'sine', .75, 40, D, t);
   if (s === 4 || s === 12) sNoise(.15, .32, 1800, 'bandpass', D, t);
   if (s % 2 === 1) sNoise(.03, .1, 8000, 'highpass', D, t);
@@ -1129,7 +1130,7 @@ function playStep(st, t){
   }
   const ch = maj ? [0, 4, 7, 12] : [0, 3, 7, 12];
   sTone(mtof(root + 24 + ch[(s * 3) % 4]), .08, 'square', .03, 0, D, t);
-  if (((st >> 6) % 2 === 1 || boss) && LEAD[s] > 0){
+  if (((st >> 6) % 2 === 1 || bm) && LEAD[s] > 0){
     const sh = bar >= 4 ? -2 : 0;
     sTone(mtof(LEAD[s] + sh), .2, 'sawtooth', .035, 0, D, t);
     sTone(mtof(LEAD[s] + sh) * 1.005, .2, 'square', .025, 0, D, t);
@@ -1443,7 +1444,7 @@ function gameOver(){
   stateT = 0; saveHi(); lastRank = -1;
   const rank = board.findIndex(e => score > e.s);
   if (score > 0 && rank >= 0){
-    // zápis do tabulky: 3 znaky, šipky ↑↓ mění znak, ←→ posun, Z/Enter potvrdí; písmena lze i psát
+    // zápis do tabulky: 3 znaky, šipky ↑↓ mění znak, ←→ posun, mezerník/Enter potvrdí; písmena lze i psát
     const prev = (() => { try { return localStorage.getItem('crimson_hornet_last') || 'AAA'; } catch (e){ return 'AAA'; } })();
     entry = { rank, chars: [...prev.padEnd(3, 'A').slice(0, 3)].map(ch => Math.max(0, INIT_ABC.indexOf(ch))), pos: 0, t: 30 * 60, hold: 0 };
     state = 'entry';
@@ -1490,7 +1491,11 @@ function updatePlayer(){
   if (P.dead > 0){
     P.dead--;
     if (P.dead === 0){
-      if (P.lives <= 0){ gameOver(); return; }
+      if (P.lives <= 0){
+        // konec hry až po dohoření umírajících velkých nepřátel, aby se jejich body započítaly před zápisem do tabulky
+        if (enemies.some(e => e.dying > 0)){ P.dead = 1; P.mode = 'none'; return; }
+        gameOver(); return;
+      }
       P.x = W / 2; P.y = H + 40; P.entry = 60; P.inv = 220; P.bombs = Math.max(P.bombs, 3);
       for (const o of P.opts){ o.x = P.x; o.y = P.y; }
     }
@@ -1545,6 +1550,7 @@ function updateBoss(e){
     if (e.dying === 0) bossFinal(e);
     return;
   }
+  if (state !== 'play') return;            // po konci hry boss zamrzne (neuteče, nespustí TIME OVER)
   if (e.flee){ e.vy = (e.vy || 0) - .05; e.y += e.vy; if (e.y < -300){ e.dead = true; endBoss(false); } return; }
   if (e.t < 260){ e.y = lerp(-160, 150, 1 - Math.pow(1 - e.t / 260, 3)); return; }
   e.inv = false; e.pt++;
