@@ -1214,7 +1214,11 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === 'play') paused = true; });
 // na telefonu se při přepnutí aplikace / zhasnutí displeje „blur“ spustit nemusí → pauza i při skrytí stránky
-document.addEventListener('visibilitychange', () => { if (document.hidden){ for (const k in keys) keys[k] = false; if (state === 'play') paused = true; } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden){ for (const k in keys) keys[k] = false; if (state === 'play') paused = true; }
+  // skrytá stránka nehraje (hudba ani efekty); po návratu zvuk zase probudit
+  if (AU.ctx){ if (document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); }
+});
 // ---------- DOTYKOVÉ OVLÁDÁNÍ ----------
 // tah prstem kdekoli = pohyb + střelba; tlačítka na obrazovce = laser (držet), bomba, hyper, pauza.
 // Víc prstů najednou: každý prst (pointer) má vlastní roli.
@@ -2358,7 +2362,11 @@ function tick(now){
   pollPad();
   if (pressed.pause && state === 'play'){ paused = !paused; pressed.pause = false; if (AU.ctx && AU.laserOn){ AU.laserOn = false; AU.laserG.gain.setTargetAtTime(0, AU.ctx.currentTime, .02); } }
   const step = 1000 / 60; let n = 0;
-  if (paused){ acc = 0; for (const k in pressed) pressed[k] = false; }
+  if (paused){
+    acc = 0; for (const k in pressed) pressed[k] = false;
+    // laser utlumit při každé pauze (i automatické po ztrátě okna), update() během pauzy neběží
+    if (AU.ctx && AU.laserOn){ AU.laserOn = false; AU.laserG.gain.setTargetAtTime(0, AU.ctx.currentTime, .02); }
+  }
   else while (acc >= step && n < 4){ update(); acc -= step; n++; }
   if (n >= 4) acc = 0;
   render();
