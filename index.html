@@ -187,6 +187,10 @@ const TREES = [0, 1, 2, 3].map(k => mk(32, 32, g => {
 }));
 const ROTOR_DISC = radial(96, [[0, 'rgba(20,20,16,.04)'], [.7, 'rgba(20,20,16,.12)'], [.96, 'rgba(30,30,24,.22)'], [1, 'rgba(0,0,0,0)']]);
 const TREE_SH =radial(32, [[0, 'rgba(0,10,0,.75)'], [.6, 'rgba(0,10,0,.45)'], [1, 'rgba(0,0,0,0)']]);
+// Stromy se kreslí desetitisíckrát do softwarového plátna pozadí. Kdyby zdroj ležel v GPU, telefon by ho
+// musel při každém kreslení stahovat zpět z grafiky (na Androidu to trvá „věčnost“) → kopie v paměti.
+const toSW = src => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0); return c; };
+const TREES_SW = TREES.map(toSW), TREE_SH_SW = toSW(TREE_SH);
 
 // Pozadí se generuje na jednom vysokém plátně v paměti (willReadFrequently = softwarové kreslení, bez limitu GPU
 // textur na mobilech) a pak se rozřeže na dlaždice BG_TILE px, které už GPU zvládne i na telefonu.
@@ -265,10 +269,11 @@ async function buildBG(){
     trees.push([x, y, R() * 4 | 0, .75 + R() * .5]);
   }
   trees.sort((a, b) => a[1] - b[1]);
-  for (const [x, y, k, s] of trees){
-    const z = 32 * s;
-    g.globalAlpha = .55; g.drawImage(TREE_SH, x - z / 2 + 4, y - z / 2 + 5, z, z);
-    g.globalAlpha = 1; g.drawImage(TREES[k], x - z / 2, y - z / 2, z, z);
+  for (let i = 0; i < trees.length; i++){
+    const [x, y, k, s] = trees[i], z = 32 * s;
+    g.globalAlpha = .55; g.drawImage(TREE_SH_SW, x - z / 2 + 4, y - z / 2 + 5, z, z);
+    g.globalAlpha = 1; g.drawImage(TREES_SW[k], x - z / 2, y - z / 2, z, z);
+    if (i % 8000 === 7999) await prog(.62 + i / trees.length * .12, 'stromy');
   }
   await prog(.75, 'město');
   buildCity(g, mask, RC);
@@ -294,7 +299,8 @@ async function buildBG(){
     placed++;
   }
   const tiles = [];
-  for (let y = 0; y < BG_H; y += BG_TILE) tiles.push(mk(W, Math.min(BG_TILE, BG_H - y), q => q.drawImage(c, 0, y, W, q.canvas.height, 0, 0, W, q.canvas.height)));
+  // dlaždice se o pár řádků překrývají, aby na jejich styku při zmenšení do 8bit bufferu nevznikla linka
+  for (let y = 0; y < BG_H; y += BG_TILE) tiles.push(mk(W, Math.min(BG_TILE + 4, BG_H - y), q => q.drawImage(c, 0, y, W, q.canvas.height, 0, 0, W, q.canvas.height)));
   c.width = c.height = 1;                        // uvolnit velké plátno
   return tiles;
 }
@@ -320,8 +326,8 @@ function carAt(c, x, y, hor, R){
 }
 function treeAt(c, x, y, s, R){
   const z = 32 * s;
-  c.globalAlpha = .55; c.drawImage(TREE_SH, x - z / 2 + 3, y - z / 2 + 4, z, z);
-  c.globalAlpha = 1; c.drawImage(TREES[R() * 4 | 0], x - z / 2, y - z / 2, z, z);
+  c.globalAlpha = .55; c.drawImage(TREE_SH_SW, x - z / 2 + 3, y - z / 2 + 4, z, z);
+  c.globalAlpha = 1; c.drawImage(TREES_SW[R() * 4 | 0], x - z / 2, y - z / 2, z, z);
 }
 function helipad(c, cx, cy, r){
   circ(c, cx, cy, r); c.fillStyle = '#3c4046'; c.fill();
@@ -1925,8 +1931,8 @@ function drawBG(){
 // vykreslí pruh pozadí [sy, sy+h) na obrazovku od dy, přes hranice dlaždic
 function bgBlit(sy, h, dy){
   while (h > 0){
-    const ti = Math.floor(sy / BG_TILE), ty = sy - ti * BG_TILE, t = BG[ti], hh = Math.min(h, t.height - ty);
-    ctx.drawImage(t, 0, ty, W, hh, 0, dy, W, hh);
+    const ti = Math.floor(sy / BG_TILE), ty = sy - ti * BG_TILE, t = BG[ti], hh = Math.min(h, BG_TILE - ty), hd = Math.min(hh + 4, t.height - ty);
+    ctx.drawImage(t, 0, ty, W, hd, 0, dy, W, hd);
     sy += hh; dy += hh; h -= hh;
   }
 }
