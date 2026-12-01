@@ -1254,6 +1254,9 @@ const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'ri
   KeyZ: 'shot', Space: 'shot', KeyJ: 'shot', KeyX: 'laser', ShiftLeft: 'laser', ShiftRight: 'laser', KeyK: 'laser',
   KeyC: 'bomb', KeyL: 'bomb', KeyV: 'hyper', KeyI: 'hyper', KeyP: 'pause', Escape: 'pause', Enter: 'start', KeyM: 'mute' };
 const keys = {}, pressed = {}, pad = {}, padPrev = {};
+// držené klávesy jednotlivě: puštění „D“ nesmí zrušit pohyb, když je dál držená šipka →
+const held = new Set();
+const releaseKeys = () => { held.clear(); for (const k in keys) keys[k] = false; };
 addEventListener('keydown', e => {
   if (e.code === 'KeyG' && state !== 'entry'){ PX = PX === 2 ? 3 : 2; setupLow(); e.preventDefault(); return; }
   if (state === 'entry'){
@@ -1267,13 +1270,17 @@ addEventListener('keydown', e => {
     pressed[k] = true;
     if (k === 'mute'){ AU.muteMusic = !AU.muteMusic; }
   }
-  keys[k] = true;
+  keys[k] = true; held.add(e.code);
 });
-addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === 'play') paused = true; });
+addEventListener('keyup', e => {
+  const k = KEYMAP[e.code]; if (!k) return;
+  held.delete(e.code);
+  keys[k] = [...held].some(c => KEYMAP[c] === k);
+});
+addEventListener('blur', () => { releaseKeys(); if (state === 'play') paused = true; });
 // na telefonu se při přepnutí aplikace / zhasnutí displeje „blur“ spustit nemusí → pauza i při skrytí stránky
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden){ for (const k in keys) keys[k] = false; if (state === 'play') paused = true; }
+  if (document.hidden){ releaseKeys(); if (state === 'play') paused = true; }
   // skrytá stránka nehraje (hudba ani efekty); po návratu zvuk zase probudit
   if (AU.ctx){ if (document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); }
 });
@@ -1343,7 +1350,8 @@ function drawTouchUI(){
   btn(TBTN.pause, false, false, false);
 }
 function pollPad(){
-  const pads = navigator.getGamepads ? navigator.getGamepads() : null, p = pads && pads[0];
+  // první připojený ovladač, ať je na kterékoli pozici
+  const pads = navigator.getGamepads ? navigator.getGamepads() : null, p = pads && [...pads].find(g => g && g.connected);
   for (const k in pad) pad[k] = false;
   if (!p) return;
   const b = i => p.buttons[i] && p.buttons[i].pressed, ax = p.axes[0] || 0, ay = p.axes[1] || 0;
@@ -1628,7 +1636,7 @@ function kill(e){
       spawnWasp({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1.5, turnAt: 18, tvx: Math.cos(a) * 1.4, tvy: 3.6, fire: [34], score: 200, entered: true }); }
     explode(e.x, e.y, 2); hyperG += .09;
     textPop(e.x, e.y, '' + Math.floor(pts));
-    for (const b of bullets){ const dx = b.x - e.x, dy = b.y - e.y; if (dx * dx + dy * dy < 110 * 110){ b.dead = true; items.push({ type: 'star', x: b.x, y: b.y, vx: rnd(-1, 1), vy: rnd(-2, 0), t: 0 }); } }
+    for (const b of bullets){ if (b.dead) continue; const dx = b.x - e.x, dy = b.y - e.y; if (dx * dx + dy * dy < 110 * 110){ b.dead = true; items.push({ type: 'star', x: b.x, y: b.y, vx: rnd(-1, 1), vy: rnd(-2, 0), t: 0 }); } }
     if (Math.random() < .35) items.push({ type: 'P', x: e.x, y: e.y, t: 0 });
   }
 }
@@ -2587,6 +2595,7 @@ function tick(now){
   const step = 1000 / 60; let n = 0;
   if (paused){
     acc = 0; for (const k in pressed) pressed[k] = false;
+    touch.dx = 0; touch.dy = 0;   // tah prstem během pauzy se po návratu nesmí provést najednou
     // laser utlumit při každé pauze (i automatické po ztrátě okna), update() během pauzy neběží
     if (AU.ctx && AU.laserOn){ AU.laserOn = false; AU.laserG.gain.setTargetAtTime(0, AU.ctx.currentTime, .02); }
   }
