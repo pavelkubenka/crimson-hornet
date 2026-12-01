@@ -1217,11 +1217,85 @@ const SFX = {
 };
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 const PROG = [[45, 0], [41, 1], [43, 1], [40, 0], [45, 0], [41, 1], [38, 0], [40, 1]];
-const BOSS_PROG = [[40, 0], [40, 0], [41, 1], [41, 1], [43, 1], [43, 1], [39, 1], [47, 1]];
 const LEAD = [69, -1, 72, -1, 76, -1, 74, 72, 71, -1, -1, 69, 71, -1, 72, -1];
+// tón s náběhem a výdrží (pro melodii a akordy bosse)
+function sNote(f, dur, type, v, dest, t, cut){
+  const A = AU.ctx, o = A.createOscillator(), g = A.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .015); g.gain.setValueAtTime(v, t + dur * .75); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  if (cut){ const fl = A.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = cut; o.connect(fl); fl.connect(g); } else o.connect(g);
+  g.connect(dest); o.start(t); o.stop(t + dur + .05);
+}
+function sBass(n, t, dur, v, cut){
+  const A = AU.ctx, o = A.createOscillator(), f = A.createBiquadFilter(), g = A.createGain();
+  o.type = 'sawtooth'; o.frequency.value = mtof(n); f.type = 'lowpass'; f.frequency.setValueAtTime(cut, t); f.frequency.exponentialRampToValueAtTime(180, t + dur); f.Q.value = 7;
+  env(g, t, v, dur); o.connect(f); f.connect(g); g.connect(AU.mus); o.start(t); o.stop(t + dur + .03);
+}
+const timp = (t, v, f = 82) => { sTone(f, .45, 'sine', v, f * .55, AU.mus, t); sNoise(.12, v * .25, 400, 'lowpass', AU.mus, t); };
+
+// ----- FINÁLNÍ BOSS: e moll harmonická, 168 BPM, cválající basa -----
+// akordy po taktech: Em F Em D C H Em H  (m = moll)
+const BOSS_HARM = [[40, 'm'], [41, 'M'], [40, 'm'], [38, 'M'], [36, 'M'], [35, 'M'], [40, 'm'], [35, 'M']];
+// melodie: [krok, MIDI, délka v krocích] přes 8 taktů (128 kroků)
+const BOSS_MEL = [[0, 76, 6], [6, 79, 2], [8, 83, 6], [14, 81, 2], [16, 84, 8], [24, 83, 4], [28, 81, 4],
+  [32, 79, 6], [38, 81, 2], [40, 79, 4], [44, 78, 4], [48, 78, 8], [56, 74, 4], [60, 76, 4],
+  [64, 76, 6], [70, 79, 2], [72, 84, 6], [78, 83, 2], [80, 83, 12], [92, 75, 4],
+  [96, 76, 4], [100, 79, 4], [104, 83, 4], [108, 88, 4], [112, 87, 8], [120, 83, 4], [124, 78, 4]];
+const GALLOP = [1, 0, 1, 1];
+function playBoss(st, t){
+  const D = AU.mus, st8 = st % 128, bar = st8 >> 4, s = st % 16, [root, q] = BOSS_HARM[bar];
+  const ch = q === 'm' ? [0, 3, 7] : [0, 4, 7], dur = 60 / 168 / 4, hot = boss && boss.phase === 3;
+  // bicí: kopák na dobách + doplňky, mohutný virbl, v posledním taktu sestupné tomy
+  if (s % 4 === 0 || s === 10 || s === 14) sTone(140, .18, 'sine', .8, 38, D, t);
+  if (s === 4 || s === 12){ sNoise(.22, .42, 2200, 'bandpass', D, t); sTone(190, .08, 'triangle', .12, 120, D, t); }
+  if (hot || s % 2 === 0) sNoise(.03, hot ? .12 : .09, 9000, 'highpass', D, t);
+  if (bar === 7 && s >= 8) timp(t, .5, [196, 165, 147, 123, 110, 98, 87, 73][s - 8]);
+  // cválající basa po šestnáctinách
+  if (GALLOP[s % 4]) sBass(root + (s % 8 === 7 ? 12 : 0), t, dur * .95, .24, 1700);
+  // žesťový akord na začátku každého taktu (rozladěné pily přes dolní propust) + úder orchestru každé 2 takty
+  if (s === 0){
+    for (const n of ch) for (const det of [1, 1.006]) sNote(mtof(root + 24 + n) * det, dur * 14, 'sawtooth', .022, D, t, 1600);
+    if (bar % 2 === 0){ sNoise(.5, .35, 3000, 'lowpass', D, t, 300); sTone(mtof(root + 12), .6, 'sawtooth', .12, mtof(root), D, t); }
+  }
+  // melodie (dvě rozladěné pily + čtverec o oktávu níž)
+  for (const [at, n, len] of BOSS_MEL) if (at === st8){
+    const d = len * dur;
+    sNote(mtof(n), d, 'sawtooth', .05, D, t, 3200); sNote(mtof(n) * 1.004, d, 'sawtooth', .04, D, t, 3200); sNote(mtof(n - 12), d, 'square', .025, D, t, 2000);
+  }
+  // fáze 3 (DANGER): rychlé arpeggio navíc
+  if (hot) sTone(mtof(root + 36 + ch[s % 3] + (s % 6 >= 3 ? 12 : 0)), .07, 'square', .035, 0, D, t);
+}
+// příchod bosse: hučící dron, tympány, které houstnou, a zlověstný disonantní klastr
+function playBossIntro(st, t){
+  const D = AU.mus, bar = st >> 4, s = st % 16, dur = 60 / 168 / 4;
+  if (s === 0){
+    sNote(mtof(28), dur * 16, 'sawtooth', .16, D, t, 220 + bar * 120); sNote(mtof(40) * 1.003, dur * 16, 'sawtooth', .08, D, t, 300 + bar * 150);
+    if (bar % 2 === 0) for (const n of [76, 77]) sNote(mtof(n), dur * 30, 'triangle', .03, D, t);
+  }
+  const every = bar < 2 ? 8 : bar < 4 ? 4 : bar < 5 ? 2 : 1;
+  if (s % every === 0) timp(t, Math.min(.7, .3 + bar * .08 + s * .01));
+}
+// vítězná fanfára (E dur) po sestřelení bosse, pak se vrátí běžná hudba
+function playVictory(st, t){
+  const D = AU.mus, dur = 60 / 168 / 4;
+  const F = [[0, 76, 2], [2, 76, 2], [4, 76, 2], [6, 80, 4], [10, 83, 4], [14, 88, 18]];
+  for (const [at, n, len] of F) if (at === st){
+    sNote(mtof(n), len * dur, 'square', .06, D, t, 4000); sNote(mtof(n) * 1.004, len * dur, 'sawtooth', .04, D, t, 3000);
+    if (at === 14){ for (const k of [52, 56, 59, 64]) sNote(mtof(k), 18 * dur, 'sawtooth', .03, D, t, 2000); timp(t, .7); }
+  }
+  if (st < 14 && st % 2 === 0) sTone(140, .15, 'sine', .5, 40, D, t);
+}
+// která hudba má právě hrát
+function musicMode(){
+  if (victT > 0) return 'victory';
+  if (state !== 'play') return 'normal';
+  if (boss) return boss.inv && !boss.flee && !boss.dying && boss.t < 260 ? 'intro' : 'boss';
+  if (clearT === 0 && stageT >= BOSS_T - 220) return 'intro';   // od nápisu WARNING
+  return 'normal';
+}
+let victT = 0;
 function playStep(st, t){
-  const bm = boss && state === 'play';
-  const D = AU.mus, bar = (st >> 4) % 8, s = st % 16, [root, maj] = (bm ? BOSS_PROG : PROG)[bar];
+  const D = AU.mus, bar = (st >> 4) % 8, s = st % 16, [root, maj] = PROG[bar];
   if (s % 4 === 0) sTone(150, .16, 'sine', .75, 40, D, t);
   if (s === 4 || s === 12) sNoise(.15, .32, 1800, 'bandpass', D, t);
   if (s % 2 === 1) sNoise(.03, .1, 8000, 'highpass', D, t);
@@ -1233,7 +1307,7 @@ function playStep(st, t){
   }
   const ch = maj ? [0, 4, 7, 12] : [0, 3, 7, 12];
   sTone(mtof(root + 24 + ch[(s * 3) % 4]), .08, 'square', .03, 0, D, t);
-  if (((st >> 6) % 2 === 1 || bm) && LEAD[s] > 0){
+  if ((st >> 6) % 2 === 1 && LEAD[s] > 0){
     const sh = bar >= 4 ? -2 : 0;
     sTone(mtof(LEAD[s] + sh), .2, 'sawtooth', .035, 0, D, t);
     sTone(mtof(LEAD[s] + sh) * 1.005, .2, 'square', .025, 0, D, t);
@@ -1241,10 +1315,19 @@ function playStep(st, t){
 }
 function musicTick(){
   const A = AU.ctx; if (!A) return;
-  const step = 60 / 152 / 4;
+  // při změně skladby začít od prvního taktu
+  const mode = musicMode();
+  if (mode !== AU.mode){ AU.mode = mode; AU.step = 0; }
+  const step = 60 / (mode === 'normal' ? 152 : 168) / 4;
   if (AU.next < A.currentTime - .2) AU.next = A.currentTime + .05;
   while (AU.next < A.currentTime + .15){
-    if (!AU.muteMusic && !paused && state !== 'over') playStep(AU.step, AU.next);
+    if (!AU.muteMusic && !paused && state !== 'over'){
+      const st = AU.step, t = AU.next;
+      if (mode === 'boss') playBoss(st, t);
+      else if (mode === 'intro') playBossIntro(st, t);
+      else if (mode === 'victory') playVictory(st, t);
+      else playStep(st, t);
+    }
     AU.next += step; AU.step++;
   }
 }
@@ -1447,6 +1530,7 @@ const BOSS_TIME = 5400; // 90 s, pak pevnost uletí
 function endBoss(won){
   boss = null; clearT = 320;
   if (won){
+    victT = 180;   // vítězná fanfára (~3 s), pak zase běžná hudba
     const bonus = 1000000 * (loop + 1) + P.bombs * 100000;
     addScore(bonus);
     banner = { text: 'MISSION COMPLETE', sub: 'CLEAR BONUS ' + bonus, t: 300 };
@@ -1675,13 +1759,13 @@ function startGame(){
   P = newPlayer();
   bullets = []; pshots = []; enemies = []; items = []; parts = [];
   score = 0; combo = 0; comboT = 0; maxCombo = 0; hyperG = 0; hyperT = 0; bombT = 0; loop = 0; stageT = 0; evIdx = 0; banner = null;
-  boss = null; clearT = 0; scroll = 0; nextExtend = EXTEND_STEP; extendFx = [];
+  boss = null; clearT = 0; scroll = 0; nextExtend = EXTEND_STEP; extendFx = []; victT = 0;
   P.inv = 120; state = 'play'; stateT = 0; paused = false;
 }
 function toTitle(){
   P = newPlayer(); P.y = H - 130; P.entry = 0;
   bullets = []; pshots = []; enemies = []; items = []; parts = [];
-  boss = null; clearT = 0; banner = null; hyperT = 0; bombT = 0; extendFx = [];
+  boss = null; clearT = 0; banner = null; hyperT = 0; bombT = 0; extendFx = []; victT = 0;
   state = 'title'; stateT = 0; paused = false;
 }
 function saveHi(){ try { localStorage.setItem('crimson_hornet_hi', '' + hi); } catch (e){} }
@@ -2091,7 +2175,7 @@ function update(){
     for (let i = 0; i < 2; i++){ const o = P.opts[i], off = OFF_SHOT[i]; o.x = lerp(o.x, P.x + off[0], .3); o.y = lerp(o.y, P.y + off[1], .3); }
     if (pressed.shot || pressed.start) startGame();
   } else if (state === 'play'){
-    runStage(); updatePlayer(); updateBomb(); updateExtend();
+    runStage(); updatePlayer(); updateBomb(); updateExtend(); if (victT > 0) victT--;
   } else if (state === 'over'){
     P.mode = 'none';
     if (stateT > 80 && (pressed.shot || pressed.start)) startGame();
@@ -2615,7 +2699,7 @@ setInterval(() => { if ([MAIN, LOWC].some(g => g.isContextLost && g.isContextLos
 requestAnimationFrame(tick);
 document.getElementById('load').remove();
 // testovací háček
-window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get items(){ return items; }, get score(){ return score; }, addScore, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, get loop(){ return loop; }, set loop(v){ loop = v; },setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
+window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get items(){ return items; }, get score(){ return score; }, addScore, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, get music(){ return AU.mode; },get loop(){ return loop; }, set loop(v){ loop = v; },setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
 </script>
 </body>
 </html>
