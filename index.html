@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Crimson Hornet – Danmaku Shooting</title>
+<title>Crimson Hornet</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
@@ -2456,7 +2456,6 @@ function drawTitle(){
   ctx.lineWidth = 8; ctx.strokeStyle = '#1a0000';
   for (const [s, y] of [['CRIMSON', 120], ['HORNET', 172]]){ ctx.strokeText(s, W / 2, y); ctx.fillStyle = g; ctx.fillText(s, W / 2, y); }
   ctx.restore();
-  txt('— DANMAKU SHOOTING —', W / 2, 232, 15, '#ff7ae0', 'center', SANS);
   if ((frame / 420 | 0) % 2 === 1){
     drawBoard(290, lastRank);
   } else {
@@ -2596,6 +2595,14 @@ function tick(now){
   render();
   requestAnimationFrame(tick);
 }
+// Ztráta grafického kontextu: Chrome může (uspání monitoru, reset GPU, nedostatek paměti) zahodit obsah všech
+// pláten a vynulovat jejich nastavení. Vygenerovaná grafika (krajina, letadla) by pak zmizela a obraz by se zmenšil
+// do rohu. Obnovit ji jde jen novým vygenerováním → stránku znovu načteme (tabulka a rekord jsou uložené).
+let reloading = false;
+function onCtxLost(){ if (reloading) return; reloading = true; saveHi(); location.reload(); }
+for (const c of [cv, LOW, BG[0], SHIP[(SHIP_N - 1) / 2]]){ c.addEventListener('contextlost', onCtxLost); c.addEventListener('contextrestored', onCtxLost); }
+// pojistka, kdyby událost nepřišla (stará verze prohlížeče apod.)
+setInterval(() => { if ([MAIN, LOWC].some(g => g.isContextLost && g.isContextLost())) onCtxLost(); }, 1000);
 requestAnimationFrame(tick);
 document.getElementById('load').remove();
 // testovací háček
