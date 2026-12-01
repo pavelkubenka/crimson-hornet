@@ -1296,8 +1296,8 @@ function playVictory(st, t){
 }
 // která hudba má právě hrát
 function musicMode(){
-  if (victT > 0) return 'victory';
   if (state !== 'play') return 'normal';
+  if (victT > 0) return 'victory';
   if (boss) return boss.inv && !boss.flee && !boss.dying && boss.t < 260 ? 'intro' : 'boss';
   if (clearT === 0 && stageT >= BOSS_T - 220) return 'intro';   // od nápisu WARNING
   return 'normal';
@@ -1324,12 +1324,12 @@ function playStep(st, t){
 }
 function musicTick(){
   const A = AU.ctx; if (!A) return;
-  // při změně skladby začít od prvního taktu
-  const mode = musicMode();
-  if (mode !== AU.mode){ AU.mode = mode; AU.step = 0; }
-  const step = 60 / (mode === 'normal' ? 152 : BOSS_BPM) / 4;
+  const want = musicMode();
   if (AU.next < A.currentTime - .2) AU.next = A.currentTime + .05;
   while (AU.next < A.currentTime + .15){
+    // změna skladby až na nejbližší dobu (ne uprostřed), fanfára hned; nová skladba začne od prvního taktu
+    if (want !== AU.mode && (AU.mode === undefined || want === 'victory' || AU.step % 4 === 0)){ AU.mode = want; AU.step = 0; }
+    const mode = AU.mode, step = 60 / (mode === 'normal' ? 152 : BOSS_BPM) / 4;
     if (!AU.muteMusic && !paused && state !== 'over'){
       const st = AU.step, t = AU.next;
       if (mode === 'boss') playBoss(st, t);
