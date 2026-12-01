@@ -1218,72 +1218,81 @@ const SFX = {
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 const PROG = [[45, 0], [41, 1], [43, 1], [40, 0], [45, 0], [41, 1], [38, 0], [40, 1]];
 const LEAD = [69, -1, 72, -1, 76, -1, 74, 72, 71, -1, -1, 69, 71, -1, 72, -1];
-// tón s náběhem a výdrží (pro melodii a akordy bosse)
-function sNote(f, dur, type, v, dest, t, cut){
-  const A = AU.ctx, o = A.createOscillator(), g = A.createGain();
+// tón s plynulým náběhem a výdrží; vždy přes dolní propust, ať nezní ostře
+function sNote(f, dur, type, v, dest, t, cut = 2400, att = .02, vib = 0){
+  const A = AU.ctx, o = A.createOscillator(), g = A.createGain(), fl = A.createBiquadFilter();
   o.type = type; o.frequency.setValueAtTime(f, t);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .015); g.gain.setValueAtTime(v, t + dur * .75); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
-  if (cut){ const fl = A.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = cut; o.connect(fl); fl.connect(g); } else o.connect(g);
-  g.connect(dest); o.start(t); o.stop(t + dur + .05);
+  if (vib && dur > .25){
+    // vibrato až po nasazení tónu, jako u zpěvu nebo houslí
+    const l = A.createOscillator(), lg = A.createGain(); l.frequency.value = 5.5;
+    lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * vib, t + Math.min(.35, dur * .5));
+    l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + .05);
+  }
+  fl.type = 'lowpass'; fl.frequency.value = cut; fl.Q.value = .7;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + att); g.gain.setValueAtTime(v, t + Math.max(att, dur * .7)); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  o.connect(fl); fl.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + .05);
 }
-function sBass(n, t, dur, v, cut){
-  const A = AU.ctx, o = A.createOscillator(), f = A.createBiquadFilter(), g = A.createGain();
-  o.type = 'sawtooth'; o.frequency.value = mtof(n); f.type = 'lowpass'; f.frequency.setValueAtTime(cut, t); f.frequency.exponentialRampToValueAtTime(180, t + dur); f.Q.value = 7;
-  env(g, t, v, dur); o.connect(f); f.connect(g); g.connect(AU.mus); o.start(t); o.stop(t + dur + .03);
-}
-const timp = (t, v, f = 82) => { sTone(f, .45, 'sine', v, f * .55, AU.mus, t); sNoise(.12, v * .25, 400, 'lowpass', AU.mus, t); };
+// měkký tympán (jen sinus, bez šumu)
+const timp = (t, v, f = 98) => sTone(f, .6, 'sine', v, f * .7, AU.mus, t);
 
-// ----- FINÁLNÍ BOSS: e moll harmonická, 168 BPM, cválající basa -----
-// akordy po taktech: Em F Em D C H Em H  (m = moll)
-const BOSS_HARM = [[40, 'm'], [41, 'M'], [40, 'm'], [38, 'M'], [36, 'M'], [35, 'M'], [40, 'm'], [35, 'M']];
+// ----- FINÁLNÍ BOSS: a moll, 150 BPM – epická, melodická skladba (měkké tóny, žádné disonance) -----
+const BOSS_BPM = 150;
+// akordy po taktech: Am F G Em | Am F E E   (m = moll)
+const BOSS_HARM = [[45, 'm'], [41, 'M'], [43, 'M'], [40, 'm'], [45, 'm'], [41, 'M'], [40, 'M'], [40, 'M']];
 // melodie: [krok, MIDI, délka v krocích] přes 8 taktů (128 kroků)
-const BOSS_MEL = [[0, 76, 6], [6, 79, 2], [8, 83, 6], [14, 81, 2], [16, 84, 8], [24, 83, 4], [28, 81, 4],
-  [32, 79, 6], [38, 81, 2], [40, 79, 4], [44, 78, 4], [48, 78, 8], [56, 74, 4], [60, 76, 4],
-  [64, 76, 6], [70, 79, 2], [72, 84, 6], [78, 83, 2], [80, 83, 12], [92, 75, 4],
-  [96, 76, 4], [100, 79, 4], [104, 83, 4], [108, 88, 4], [112, 87, 8], [120, 83, 4], [124, 78, 4]];
-const GALLOP = [1, 0, 1, 1];
+const BOSS_MEL = [[0, 76, 4], [4, 81, 4], [8, 84, 6], [14, 83, 2], [16, 81, 8], [24, 77, 4], [28, 81, 4],
+  [32, 79, 6], [38, 86, 2], [40, 83, 4], [44, 79, 4], [48, 83, 12], [60, 81, 2], [62, 79, 2],
+  [64, 76, 4], [68, 81, 4], [72, 84, 4], [76, 88, 4], [80, 89, 8], [88, 88, 4], [92, 84, 4],
+  [96, 83, 8], [104, 80, 4], [108, 83, 4], [112, 88, 16]];
+const chordOf = q => q === 'm' ? [0, 3, 7] : [0, 4, 7];
+function bossPad(root, q, len, t, v, att){
+  // akord v pohodlné výšce (kolem C4) – trojúhelník + jemně filtrovaný čtverec
+  const D = AU.mus;
+  for (const n of chordOf(q)){ const m = root + 12 + n + (root + 12 + n < 55 ? 12 : 0); sNote(mtof(m), len, 'triangle', v, D, t, 1800, att); sNote(mtof(m) * 1.003, len, 'square', v * .3, D, t, 900, att); }
+}
 function playBoss(st, t){
   const D = AU.mus, st8 = st % 128, bar = st8 >> 4, s = st % 16, [root, q] = BOSS_HARM[bar];
-  const ch = q === 'm' ? [0, 3, 7] : [0, 4, 7], dur = 60 / 168 / 4, hot = boss && boss.phase === 3;
-  // bicí: kopák na dobách + doplňky, mohutný virbl, v posledním taktu sestupné tomy
-  if (s % 4 === 0 || s === 10 || s === 14) sTone(140, .18, 'sine', .8, 38, D, t);
-  if (s === 4 || s === 12){ sNoise(.22, .42, 2200, 'bandpass', D, t); sTone(190, .08, 'triangle', .12, 120, D, t); }
-  if (hot || s % 2 === 0) sNoise(.03, hot ? .12 : .09, 9000, 'highpass', D, t);
-  if (bar === 7 && s >= 8) timp(t, .5, [196, 165, 147, 123, 110, 98, 87, 73][s - 8]);
-  // cválající basa po šestnáctinách
-  if (GALLOP[s % 4]) sBass(root + (s % 8 === 7 ? 12 : 0), t, dur * .95, .24, 1700);
-  // žesťový akord na začátku každého taktu (rozladěné pily přes dolní propust) + úder orchestru každé 2 takty
-  if (s === 0){
-    for (const n of ch) for (const det of [1, 1.006]) sNote(mtof(root + 24 + n) * det, dur * 14, 'sawtooth', .022, D, t, 1600);
-    if (bar % 2 === 0){ sNoise(.5, .35, 3000, 'lowpass', D, t, 300); sTone(mtof(root + 12), .6, 'sawtooth', .12, mtof(root), D, t); }
-  }
-  // melodie (dvě rozladěné pily + čtverec o oktávu níž)
+  const dur = 60 / BOSS_BPM / 4, hot = boss && boss.phase === 3;
+  // bicí: kopák na 1 a 3 (+ předtakt), měkký virbl na 2 a 4, tiché činely
+  if (s === 0 || s === 8 || s === 14) sTone(130, .2, 'sine', .7, 40, D, t);
+  if (s === 4 || s === 12) sNoise(.16, .2, 1600, 'bandpass', D, t);
+  if (s % 2 === 0) sNoise(.025, hot ? .07 : .045, 7000, 'highpass', D, t);
+  // v posledním taktu sestupné tympány do opakování
+  if (bar === 7 && s >= 8 && s % 2 === 0) timp(t, .45, [147, 123, 110, 98][(s - 8) / 2]);
+  // basa: osminy, oktávový skok, kulatý zvuk
+  if (s % 2 === 0) sNote(mtof(root - 12 + (s % 8 === 6 ? 12 : 0)), dur * 1.8, 'square', .11, D, t, 700, .005);
+  // akordy celý takt s pomalým náběhem
+  if (s === 0) bossPad(root, q, dur * 16, t, .03, .12);
+  // melodie: čtverec s vibratem + trojúhelník o oktávu níž
   for (const [at, n, len] of BOSS_MEL) if (at === st8){
-    const d = len * dur;
-    sNote(mtof(n), d, 'sawtooth', .05, D, t, 3200); sNote(mtof(n) * 1.004, d, 'sawtooth', .04, D, t, 3200); sNote(mtof(n - 12), d, 'square', .025, D, t, 2000);
+    const d = len * dur * .95;
+    sNote(mtof(n), d, 'square', .045, D, t, 2600, .02, .006); sNote(mtof(n - 12), d, 'triangle', .06, D, t, 2000, .02, .006);
   }
-  // fáze 3 (DANGER): rychlé arpeggio navíc
-  if (hot) sTone(mtof(root + 36 + ch[s % 3] + (s % 6 >= 3 ? 12 : 0)), .07, 'square', .035, 0, D, t);
+  // fáze 3 (DANGER): navíc rychlé arpeggio trojúhelníkem – víc napětí, ne víc hluku
+  if (hot){ const ch = chordOf(q); sTone(mtof(root + 24 + ch[s % 3] + (s % 6 >= 3 ? 12 : 0)), .1, 'triangle', .05, 0, D, t); }
 }
-// příchod bosse: hučící dron, tympány, které houstnou, a zlověstný disonantní klastr
+// příchod bosse: tlukot srdce, tympány a pomalu se nadouvající akordy Am – F – G – E
 function playBossIntro(st, t){
-  const D = AU.mus, bar = st >> 4, s = st % 16, dur = 60 / 168 / 4;
+  const D = AU.mus, bar = st >> 4, s = st % 16, dur = 60 / BOSS_BPM / 4;
+  const IH = [[45, 'm'], [41, 'M'], [43, 'M'], [40, 'M']], [root, q] = IH[bar % 4];
   if (s === 0){
-    sNote(mtof(28), dur * 16, 'sawtooth', .16, D, t, 220 + bar * 120); sNote(mtof(40) * 1.003, dur * 16, 'sawtooth', .08, D, t, 300 + bar * 150);
-    if (bar % 2 === 0) for (const n of [76, 77]) sNote(mtof(n), dur * 30, 'triangle', .03, D, t);
+    bossPad(root, q, dur * 16, t, .035 + Math.min(bar, 5) * .006, .8);
+    sNote(mtof(root - 12), dur * 16, 'triangle', .14, D, t, 400, .4);
+    timp(t, .55, mtof(root - 12) * 2);
   }
-  const every = bar < 2 ? 8 : bar < 4 ? 4 : bar < 5 ? 2 : 1;
-  if (s % every === 0) timp(t, Math.min(.7, .3 + bar * .08 + s * .01));
+  // tlukot srdce (dva údery), od 3. taktu pulzující basa
+  if (s === 0 || s === 3) sTone(90, .18, 'sine', s ? .35 : .5, 45, D, t);
+  if (bar >= 2 && s % 2 === 0) sNote(mtof(root - 12), dur * 1.6, 'square', .05 + Math.min(bar, 5) * .01, D, t, 500, .005);
 }
-// vítězná fanfára (E dur) po sestřelení bosse, pak se vrátí běžná hudba
+// vítězná fanfára (A dur) po sestřelení bosse, pak se vrátí běžná hudba
 function playVictory(st, t){
-  const D = AU.mus, dur = 60 / 168 / 4;
-  const F = [[0, 76, 2], [2, 76, 2], [4, 76, 2], [6, 80, 4], [10, 83, 4], [14, 88, 18]];
+  const D = AU.mus, dur = 60 / BOSS_BPM / 4;
+  const F = [[0, 76, 2], [2, 76, 2], [4, 76, 2], [6, 81, 4], [10, 85, 4], [14, 88, 18]];
   for (const [at, n, len] of F) if (at === st){
-    sNote(mtof(n), len * dur, 'square', .06, D, t, 4000); sNote(mtof(n) * 1.004, len * dur, 'sawtooth', .04, D, t, 3000);
-    if (at === 14){ for (const k of [52, 56, 59, 64]) sNote(mtof(k), 18 * dur, 'sawtooth', .03, D, t, 2000); timp(t, .7); }
+    sNote(mtof(n), len * dur, 'square', .05, D, t, 2800, .01, at === 14 ? .006 : 0); sNote(mtof(n - 12), len * dur, 'triangle', .06, D, t, 2000);
+    if (at === 14){ bossPad(45, 'M', dur * 20, t, .04, .05); timp(t, .6, 110); }
   }
-  if (st < 14 && st % 2 === 0) sTone(140, .15, 'sine', .5, 40, D, t);
+  if (st < 14 && st % 2 === 0) timp(t, .35, 110);
 }
 // která hudba má právě hrát
 function musicMode(){
@@ -1318,7 +1327,7 @@ function musicTick(){
   // při změně skladby začít od prvního taktu
   const mode = musicMode();
   if (mode !== AU.mode){ AU.mode = mode; AU.step = 0; }
-  const step = 60 / (mode === 'normal' ? 152 : 168) / 4;
+  const step = 60 / (mode === 'normal' ? 152 : BOSS_BPM) / 4;
   if (AU.next < A.currentTime - .2) AU.next = A.currentTime + .05;
   while (AU.next < A.currentTime + .15){
     if (!AU.muteMusic && !paused && state !== 'over'){
