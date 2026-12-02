@@ -1237,15 +1237,16 @@ function sNote(f, dur, type, v, dest, t, cut = 2400, att = .02, vib = 0){
 // měkký tympán (jen sinus, bez šumu)
 const timp = (t, v, f = 98) => sTone(f, .6, 'sine', v, f * .7, AU.mus, t);
 
-// ----- FINÁLNÍ BOSS: a moll, 150 BPM – epická, melodická skladba (měkké tóny, žádné disonance) -----
-const BOSS_BPM = 150;
-// akordy po taktech: Am F G Em | Am F E E   (m = moll)
-const BOSS_HARM = [[45, 'm'], [41, 'M'], [43, 'M'], [40, 'm'], [45, 'm'], [41, 'M'], [40, 'M'], [40, 'M']];
-// melodie: [krok, MIDI, délka v krocích] přes 8 taktů (128 kroků)
-const BOSS_MEL = [[0, 76, 4], [4, 81, 4], [8, 84, 6], [14, 83, 2], [16, 81, 8], [24, 77, 4], [28, 81, 4],
-  [32, 79, 6], [38, 86, 2], [40, 83, 4], [44, 79, 4], [48, 83, 12], [60, 81, 2], [62, 79, 2],
-  [64, 76, 4], [68, 81, 4], [72, 84, 4], [76, 88, 4], [80, 89, 8], [88, 88, 4], [92, 84, 4],
-  [96, 83, 8], [104, 80, 4], [108, 83, 4], [112, 88, 16]];
+// ----- FINÁLNÍ BOSS -----
+// úvod a fanfára: 150 BPM; samotný boj: pomalejší (116 BPM), temnější a v nižších polohách
+const BOSS_BPM = 150, FIGHT_BPM = 116;
+// akordy po taktech: Am F C G | Am F E E   (m = moll)
+const BOSS_HARM = [[45, 'm'], [41, 'M'], [48, 'M'], [43, 'M'], [45, 'm'], [41, 'M'], [40, 'M'], [40, 'M']];
+// melodie: [krok, MIDI, délka v krocích] přes 8 taktů (128 kroků); nejvyšší tón D5
+const BOSS_MEL = [[0, 69, 8], [8, 72, 4], [12, 71, 4], [16, 69, 12], [28, 65, 4],
+  [32, 67, 8], [40, 72, 4], [44, 71, 4], [48, 71, 12], [60, 67, 4],
+  [64, 69, 6], [70, 71, 2], [72, 72, 8], [80, 74, 8], [88, 72, 4], [92, 69, 4],
+  [96, 71, 8], [104, 68, 8], [112, 64, 12], [124, 68, 4]];
 const chordOf = q => q === 'm' ? [0, 3, 7] : [0, 4, 7];
 function bossPad(root, q, len, t, v, att){
   // akord v pohodlné výšce (kolem C4) – trojúhelník + jemně filtrovaný čtverec
@@ -1254,24 +1255,28 @@ function bossPad(root, q, len, t, v, att){
 }
 function playBoss(st, t){
   const D = AU.mus, st8 = st % 128, bar = st8 >> 4, s = st % 16, [root, q] = BOSS_HARM[bar];
-  const dur = 60 / BOSS_BPM / 4, hot = boss && boss.phase === 3;
-  // bicí: kopák na 1 a 3 (+ předtakt), měkký virbl na 2 a 4, tiché činely
-  if (s === 0 || s === 8 || s === 14) sTone(130, .2, 'sine', .7, 40, D, t);
-  if (s === 4 || s === 12) sNoise(.16, .2, 1600, 'bandpass', D, t);
-  if (s % 2 === 0) sNoise(.025, hot ? .07 : .045, 7000, 'highpass', D, t);
+  const dur = 60 / FIGHT_BPM / 4, hot = boss && boss.phase === 3, r = root > 44 ? root - 12 : root;
+  // bicí v polovičním tempu: kopák na 1 a před 3, hluboký virbl na 3, tichý činel jen na dobách
+  if (s === 0 || s === 10) sTone(120, .25, 'sine', .75, 38, D, t);
+  if (s === 8) sNoise(.22, .22, 900, 'bandpass', D, t);
+  if (s % 4 === 0) sNoise(.03, .03, 5000, 'highpass', D, t);
   // v posledním taktu sestupné tympány do opakování
-  if (bar === 7 && s >= 8 && s % 2 === 0) timp(t, .45, [147, 123, 110, 98][(s - 8) / 2]);
-  // basa: osminy, oktávový skok, kulatý zvuk
-  if (s % 2 === 0) sNote(mtof(root - 12 + (s % 8 === 6 ? 12 : 0)), dur * 1.8, 'square', .11, D, t, 700, .005);
+  if (bar === 7 && s >= 8 && s % 2 === 0) timp(t, .5, [123, 110, 98, 82][(s - 8) / 2]);
+  // basa: tečkovaný rytmus „dum – da, dum – da“, hluboká a kulatá
+  for (const [at, len] of [[0, 6], [6, 2], [8, 6], [14, 2]]) if (s === at) sNote(mtof(r), dur * len * .95, 'square', .12, D, t, 450, .01);
   // akordy celý takt s pomalým náběhem
-  if (s === 0) bossPad(root, q, dur * 16, t, .03, .12);
-  // melodie: čtverec s vibratem + trojúhelník o oktávu níž
+  if (s === 0) bossPad(root, q, dur * 16, t, .032, .25);
+  // melodie ve střední poloze: trojúhelník + měkký čtverec, zdvojená o oktávu níž (jako lesní rohy)
   for (const [at, n, len] of BOSS_MEL) if (at === st8){
     const d = len * dur * .95;
-    sNote(mtof(n), d, 'square', .045, D, t, 2600, .02, .006); sNote(mtof(n - 12), d, 'triangle', .06, D, t, 2000, .02, .006);
+    sNote(mtof(n), d, 'triangle', .085, D, t, 1800, .04, .005); sNote(mtof(n), d, 'square', .03, D, t, 1300, .04, .005);
+    sNote(mtof(n - 12), d, 'triangle', .07, D, t, 1200, .04);
   }
-  // fáze 3 (DANGER): navíc rychlé arpeggio trojúhelníkem – víc napětí, ne víc hluku
-  if (hot){ const ch = chordOf(q); sTone(mtof(root + 24 + ch[s % 3] + (s % 6 >= 3 ? 12 : 0)), .1, 'triangle', .05, 0, D, t); }
+  // fáze 3 (DANGER): tympán na každé době a pulzující osminová basa navíc – napětí v hloubkách
+  if (hot){
+    if (s % 4 === 0) timp(t, .4, mtof(r) * 2);
+    if (s % 2 === 1) sNote(mtof(r + 12), dur * .9, 'triangle', .07, D, t, 700, .005);
+  }
 }
 // příchod bosse: tlukot srdce, tympány a pomalu se nadouvající akordy Am – F – G – E
 function playBossIntro(st, t){
@@ -1331,7 +1336,7 @@ function musicTick(){
   while (AU.next < A.currentTime + .15){
     // změna skladby až na nejbližší dobu (ne uprostřed), fanfára hned; nová skladba začne od prvního taktu
     if (want !== AU.mode && (AU.mode === undefined || want === 'victory' || AU.step % 4 === 0)){ AU.mode = want; AU.step = 0; }
-    const mode = AU.mode, step = 60 / (mode === 'normal' ? 152 : BOSS_BPM) / 4;
+    const mode = AU.mode, step = 60 / (mode === 'normal' ? 152 : mode === 'boss' ? FIGHT_BPM : BOSS_BPM) / 4;
     if (!AU.muteMusic && !paused && state !== 'over'){
       const st = AU.step, t = AU.next;
       if (mode === 'boss') playBoss(st, t);
