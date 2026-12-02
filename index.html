@@ -26,6 +26,8 @@ addEventListener('unhandledrejection', e => { const m = document.getElementById(
 "use strict";
 // generování grafiky trvá na telefonu i několik sekund → mezi kroky necháme prohlížeč překreslit ukazatel průběhu
 const loadStep = msg => new Promise(r => { const m = document.getElementById('loadMsg'); if (m) m.textContent = msg; setTimeout(r, 10); });
+// znovunačtení po ztrátě grafiky: říct proč
+try { if (sessionStorage.getItem('crimson_hornet_gfx')){ sessionStorage.removeItem('crimson_hornet_gfx'); const d = document.createElement('div'); d.style.cssText = 'color:#ffd23a;font-size:13px'; d.textContent = 'Prohlížeč zahodil grafiku hry – vytvářím ji znovu'; document.getElementById('load').appendChild(d); } } catch (e){}
 await loadStep('Generuji krajinu… (1/3)');
 // =====================================================================
 //  CRIMSON HORNET — vertikální danmaku střílečka
@@ -2699,16 +2701,43 @@ function tick(now){
 }
 // Ztráta grafického kontextu: Chrome může (uspání monitoru, reset GPU, nedostatek paměti) zahodit obsah všech
 // pláten a vynulovat jejich nastavení. Vygenerovaná grafika (krajina, letadla) by pak zmizela a obraz by se zmenšil
-// do rohu. Obnovit ji jde jen novým vygenerováním → stránku znovu načteme (tabulka a rekord jsou uložené).
-let reloading = false;
-function onCtxLost(){ if (reloading) return; reloading = true; saveHi(); location.reload(); }
-for (const c of [cv, LOW, BG[0], SHIP[(SHIP_N - 1) / 2]]){ c.addEventListener('contextlost', onCtxLost); c.addEventListener('contextrestored', onCtxLost); }
-// pojistka, kdyby událost nepřišla (stará verze prohlížeče apod.)
-setInterval(() => { if ([MAIN, LOWC].some(g => g.isContextLost && g.isContextLost())) onCtxLost(); }, 1000);
+// do rohu. Často ale přijde o kontext jen některé plátno (např. hlavní nebo malý buffer), které se stejně kreslí
+// každý snímek – pak stačí obnovit nastavení a hra běží dál. Znovu načítáme, jen když opravdu zmizela grafika.
+let reloading = false, lostSince = 0;
+const mid = SHIP[(SHIP_N - 1) / 2];
+// kontrolní body: střed každé dlaždice pozadí (vždy neprůhledný) a střed letadla hráče
+const PROBES = BG.map(c => [c, c.width >> 1, c.height >> 1]).concat([[mid, mid.width >> 1, mid.height >> 1]]);
+// pixel se čte přes malé pomocné plátno – přímé čtení z dlaždic by je Chrome mohl přepnout do pomalého režimu
+const PROBE_C = document.createElement('canvas'); PROBE_C.width = PROBE_C.height = 1;
+const PROBE_G = PROBE_C.getContext('2d', { willReadFrequently: true });
+const probeAlpha = ([c, x, y]) => { try { PROBE_G.clearRect(0, 0, 1, 1); PROBE_G.drawImage(c, x, y, 1, 1, 0, 0, 1, 1); return PROBE_G.getImageData(0, 0, 1, 1).data[3]; } catch (e){ return 255; } };
+const PROBE_OK = PROBES.map(probeAlpha);       // jak to vypadalo po vygenerování
+const anyLost = () => [MAIN, LOWC].some(g => g.isContextLost && g.isContextLost());
+function gfxCheck(){
+  if (reloading) return;
+  if (anyLost()){
+    // kontext je pryč a čeká se na obnovu; když nepřijde ani po 5 s, načíst znovu
+    if (!lostSince) lostSince = performance.now();
+    else if (performance.now() - lostSince > 5000) gfxReload();
+    return;
+  }
+  lostSince = 0;
+  resize();                                      // hlavní plátno: znovu nastavit zvětšení (ztráta ho vynuluje)
+  if (PROBES.some((p, i) => PROBE_OK[i] > 0 && probeAlpha(p) === 0)) gfxReload();
+}
+function gfxReload(){
+  reloading = true; saveHi();
+  try { sessionStorage.setItem('crimson_hornet_gfx', '1'); } catch (e){}
+  location.reload();
+}
+const onCtxEvent = () => setTimeout(gfxCheck, 300);
+for (const c of [cv, LOW, ...BG, mid]){ c.addEventListener('contextlost', onCtxEvent); c.addEventListener('contextrestored', onCtxEvent); }
+// pojistka bez událostí: jen levná kontrola stavu, čtení pixelů až když je kontext opravdu ztracený
+setInterval(() => { if (anyLost() || lostSince) gfxCheck(); }, 1000);
 requestAnimationFrame(tick);
 document.getElementById('load').remove();
 // testovací háček
-window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get items(){ return items; }, get score(){ return score; }, addScore, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, get music(){ return AU.mode; },get loop(){ return loop; }, set loop(v){ loop = v; },setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
+window.__game = { get state(){ return state; }, get enemies(){ return enemies; }, get items(){ return items; }, get score(){ return score; }, addScore, get bullets(){ return bullets; }, get P(){ return P; }, get boss(){ return boss; }, get scroll(){ return scroll; }, get stageT(){ return stageT; }, get paused(){ return paused; }, get music(){ return AU.mode; }, get BG(){ return BG; },get loop(){ return loop; }, set loop(v){ loop = v; },setT(t){ stageT = t; evIdx = SCRIPT.findIndex(e => e.t > t); if (evIdx < 0) evIdx = SCRIPT.length; } };
 </script>
 </body>
 </html>
