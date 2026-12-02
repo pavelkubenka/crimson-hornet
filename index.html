@@ -1664,15 +1664,22 @@ function textPop(x, y, s, col){ const p = { t: 'text', x, y, vx: 0, vy: -.6, lif
 function addCombo(n){ combo += n; comboT = 120; if (combo > maxCombo) maxCombo = combo; }
 function addScore(n){
   score += Math.floor(n); if (score > hi) hi = score;
-  // život navíc při 2, 4, 8, 16… milionech bodů (max. 9 v záloze)
+  // život navíc zhruba jednou za misi (max. 9 v záloze);
   // vždy jen jeden život najednou, i když velký bonus přeskočí víc hranic
   if (score >= nextExtend){
-    while (nextExtend <= score) nextExtend *= 2;   // hranice 2, 4, 8, 16… milionů
+    nextExtend = extendAfter(score);
     if (P.lives < LIVES_MAX){ P.lives++; SFX.hyper(); extendFx.push({ t: 0, slot: P.lives - 2 }); }
   }
 }
-const EXTEND_STEP = 2000000, LIVES_MAX = 10, EXT_HOLD = 50, EXT_FLY = 45;
-let nextExtend = EXTEND_STEP, extendFx = [];
+// hranice podle typického skóre na konci mise (1. ≈ 2 mil., 2. ≈ 5 mil., 3. ≈ 12 mil.), dál po 15 milionech
+const EXTENDS = [2e6, 4e6, 10e6, 20e6, 35e6, 50e6], EXTEND_MORE = 15e6;
+function extendAfter(s){
+  for (const x of EXTENDS) if (x > s) return x;
+  const last = EXTENDS[EXTENDS.length - 1];
+  return last + (Math.floor((s - last) / EXTEND_MORE) + 1) * EXTEND_MORE;
+}
+const LIVES_MAX = 10, EXT_HOLD = 50, EXT_FLY = 45;
+let nextExtend = EXTENDS[0], extendFx = [];
 // cílové místo v řadě životů (když hráč mezitím umře, řada se zkrátí)
 const extSlot = f => Math.max(0, Math.min(f.slot, P.lives - 2));
 function updateExtend(){ for (const f of extendFx) f.t++; extendFx = extendFx.filter(f => f.t < EXT_HOLD + EXT_FLY); }
@@ -1775,7 +1782,7 @@ function startGame(){
   P = newPlayer();
   bullets = []; pshots = []; enemies = []; items = []; parts = [];
   score = 0; combo = 0; comboT = 0; maxCombo = 0; hyperG = 0; hyperT = 0; bombT = 0; loop = 0; stageT = 0; evIdx = 0; banner = null;
-  boss = null; clearT = 0; scroll = 0; nextExtend = EXTEND_STEP; extendFx = []; victT = 0;
+  boss = null; clearT = 0; scroll = 0; nextExtend = EXTENDS[0]; extendFx = []; victT = 0;
   P.inv = 120; state = 'play'; stateT = 0; paused = false;
 }
 function toTitle(){
