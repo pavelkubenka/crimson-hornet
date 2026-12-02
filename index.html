@@ -1664,10 +1664,10 @@ function textPop(x, y, s, col){ const p = { t: 'text', x, y, vx: 0, vy: -.6, lif
 function addCombo(n){ combo += n; comboT = 120; if (combo > maxCombo) maxCombo = combo; }
 function addScore(n){
   score += Math.floor(n); if (score > hi) hi = score;
-  // každých 2 000 000 bodů život navíc (max. 9 v záloze)
+  // život navíc při 2, 4, 8, 16… milionech bodů (max. 9 v záloze)
   // vždy jen jeden život najednou, i když velký bonus přeskočí víc hranic
   if (score >= nextExtend){
-    nextExtend = (Math.floor(score / EXTEND_STEP) + 1) * EXTEND_STEP;
+    while (nextExtend <= score) nextExtend *= 2;   // hranice 2, 4, 8, 16… milionů
     if (P.lives < LIVES_MAX){ P.lives++; SFX.hyper(); extendFx.push({ t: 0, slot: P.lives - 2 }); }
   }
 }
