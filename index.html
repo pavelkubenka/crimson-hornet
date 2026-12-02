@@ -1678,8 +1678,8 @@ function addScore(n){
     if (P.lives < LIVES_MAX){ P.lives++; SFX.extend(); extendFx.push({ t: 0, slot: P.lives - 2 }); }
   }
 }
-// hranice podle typického skóre na konci mise (1. ≈ 2 mil., 2. ≈ 5 mil., 3. ≈ 12 mil.), dál po 15 milionech
-const EXTENDS = [2e6, 4e6, 10e6, 20e6, 35e6, 50e6], EXTEND_MORE = 15e6;
+// hranice podle typického skóre na konci mise (1. ≈ 4 mil., 2. ≈ 10 mil., 3. ≈ 17 mil.), dál po 15 milionech
+const EXTENDS = [3e6, 8e6, 15e6, 24e6, 35e6, 48e6], EXTEND_MORE = 15e6;
 function extendAfter(s){
   for (const x of EXTENDS) if (x > s) return x;
   const last = EXTENDS[EXTENDS.length - 1];
