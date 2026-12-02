@@ -1213,6 +1213,13 @@ const SFX = {
   star(){ if (sfxBudget > 3) return; sfxBudget++; sTone(1900 + Math.random() * 500, .035, 'triangle', .035); },
   bomb(){ sNoise(2.2, .9, 3000, 'lowpass', null, 0, 60); sTone(220, 1.6, 'sawtooth', .28, 30); sTone(55, 2, 'sine', .5, 25); },
   hyper(){ if (!AU.ctx) return; const t = AU.ctx.currentTime; [0, 4, 7, 12, 16, 19].forEach((n, i) => sTone(440 * Math.pow(2, n / 12), .18, 'square', .07, 0, null, t + i * .05)); sNoise(.8, .3, 5000, 'highpass', null, t, 800); },
+  // život navíc: rychlý vzestupný akord jako zvonkohra + zářivé doznění (E dur)
+  extend(){
+    if (!AU.ctx) return; const t = AU.ctx.currentTime;
+    [76, 80, 83, 88].forEach((n, i) => { const f = mtof(n), w = t + i * .075; sTone(f, .35, 'triangle', .1, 0, null, w); sTone(f * 2, .22, 'sine', .04, 0, null, w); });
+    for (const n of [88, 92, 95]){ const f = mtof(n), w = t + .3; sTone(f, 1.1, 'sine', .055, 0, null, w); sTone(f * 2.76, .45, 'sine', .018, 0, null, w); }
+    sNoise(.6, .05, 7000, 'highpass', null, t + .3, 12000);
+  },
   warn(){ if (!AU.ctx) return; const t = AU.ctx.currentTime; for (let i = 0; i < 6; i++) sTone(i % 2 ? 560 : 760, .22, 'square', .07, 0, null, t + i * .26); },
   die(){ SFX.boom(3); sTone(500, 1.1, 'square', .12, 40); },
   jet(){ if (!AU.ctx || sfxBudget > 3) return; sfxBudget++; sNoise(1.1, .16, 500, 'bandpass', null, 0, 3400); },
@@ -1668,7 +1675,7 @@ function addScore(n){
   // vždy jen jeden život najednou, i když velký bonus přeskočí víc hranic
   if (score >= nextExtend){
     nextExtend = extendAfter(score);
-    if (P.lives < LIVES_MAX){ P.lives++; SFX.hyper(); extendFx.push({ t: 0, slot: P.lives - 2 }); }
+    if (P.lives < LIVES_MAX){ P.lives++; SFX.extend(); extendFx.push({ t: 0, slot: P.lives - 2 }); }
   }
 }
 // hranice podle typického skóre na konci mise (1. ≈ 2 mil., 2. ≈ 5 mil., 3. ≈ 12 mil.), dál po 15 milionech
