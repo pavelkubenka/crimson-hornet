@@ -1695,7 +1695,7 @@ function buildScript(){
   at(BOSS_T, spawnBoss);
   return ev.sort((a, b) => a.t - b.t);
 }
-const BOSS_T = 7300;
+const BOSS_T = 7600;   // ~5 s klidného moře před bossem, aby paluba pevnosti vjela nad volné moře
 const SCRIPT = buildScript();
 function runStage(){
   if (boss) return;                       // během souboje s bossem scénář stojí
@@ -2315,7 +2315,7 @@ function drawBG(){
 function updateDeck(){
   if (state !== 'play' && state !== 'over' && state !== 'entry'){ deck.d = deck.e = -1; return; }
   if (deck.d < 0){
-    if (state === 'play' && clearT === 0 && (boss || (stageT >= BOSS_T - 520 && stageT < BOSS_T + 600))) deck.d = 0;
+    if (state === 'play' && clearT === 0 && (boss || (stageT >= SEA0 - H + 300 && stageT < BOSS_T + 600))) deck.d = 0;   // až je u horního okraje otevřené moře → paluba navazuje jen na moře
     return;
   }
   deck.d++;

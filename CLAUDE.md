@@ -41,7 +41,7 @@
 - Skóre a životy: `addScore()`, hranice života navíc jsou v `EXTENDS` (3, 8, 15, 24, 35, 48 mil., pak po 15 mil.),
   maximum `LIVES_MAX`. Hranice odpovídají typickému skóre hráče na konci misí. Až bude známé skóre z konce 4. mise, dorovnat je.
 - Paluba pevnosti (`DECK`, `DECK_FRONT`, `DECK_BACK`, `deck`, `updateDeck()`, `drawDeck()`): pozadí při příletu
-  a souboji s hlavním bossem. Vjíždí od `BOSS_T - 520`, po konci souboje (`clearT`) odjede a kolo pokračuje nad mořem.
+  a souboji s hlavním bossem. Vjíždí, až je u horního okraje obrazovky otevřené moře (`stageT >= SEA0 - H + 300`, zároveň s nápisem WARNING; proto je `BOSS_T` 7600), po konci souboje (`clearT`) odjede a kolo pokračuje nad mořem.
 - Texty: `txt(s, x, y, size, col, align, font = PIX)` kreslí do `MAIN`. Obrazovky `drawTitle()`, `drawEntry()`,
   `drawBoard()`, game over a pauza v `render()`.
 - Hudba a zvuky: WebAudio, `AU`, `SFX`, `musicTick()` a `musicMode()` ('normal' / 'intro' / 'boss' / 'victory').
