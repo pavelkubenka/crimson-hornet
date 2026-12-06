@@ -718,10 +718,13 @@ const DECK = mk(W, DECK_H, g => {
     hazard(g, 190, y + 46, 100, 4, 4);
   }
 });
-// přední hrana konstrukce: zkosené pancéřové pláty, řada světel, výstražný pruh (spodní okraj = konec pevnosti)
+// ztmavení zapečené do dlaždice: paluba je hluboko pod hráčem a boss i střely nad ní musí vyniknout
+const deckDim = g => { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(6,10,18,.42)'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); g.globalCompositeOperation = 'source-over'; };
+deckDim(DECK.getContext('2d'));
+// přední hrana konstrukce (jen hrana, jinak průhledná – kreslí se přes tělo paluby):
+// zkosené pancéřové pláty, řada světel, výstražný pruh; spodní okraj = konec pevnosti
 const DECK_FRONT = mk(W, DECK_EDGE, g => {
   const C = DECK_C, E = DECK_EDGE;
-  g.drawImage(DECK, 0, 0, W, E, 0, 0, W, E);
   g.fillStyle = C.dark; g.fillRect(0, E - 30, W, 30);
   g.fillStyle = C.hull; g.fillRect(0, E - 28, W, 22);
   g.fillStyle = 'rgba(170,185,190,.3)'; g.fillRect(0, E - 28, W, 2);
@@ -729,8 +732,12 @@ const DECK_FRONT = mk(W, DECK_EDGE, g => {
   g.fillStyle = C.dark; for (let x = 0; x < W; x += 40) g.fillRect(x, E - 28, 2, 26);   // spáry plátů
   hazard(g, 0, E - 40, W, 8, 6);
   for (let x = 20; x < W; x += 40){ g.fillStyle = C.red; g.fillRect(x, E - 20, 6, 4); g.fillStyle = 'rgba(255,120,90,.35)'; g.fillRect(x - 2, E - 22, 10, 8); }
+  deckDim(g);
 });
+// zadní hrana = zrcadlená přední; protože je mimo hranu průhledná, pod ní pokračuje vzor paluby bez švu
 const DECK_BACK = mk(W, DECK_EDGE, g => { g.translate(0, DECK_EDGE); g.scale(1, -1); g.drawImage(DECK_FRONT, 0, 0); });
+// vržený stín konstrukce na krajinu a moře (dolů pod přední hranou, nahoru nad zadní)
+const DECK_SH = [1, -1].map(dir => mk(W, 46, g => { const gr = g.createLinearGradient(0, dir > 0 ? 0 : 46, 0, dir > 0 ? 46 : 0); gr.addColorStop(0, 'rgba(0,0,10,.5)'); gr.addColorStop(1, 'rgba(0,0,10,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, 46); }));
 const VIGNETTE = mk(W, H, g => {
   const gr = g.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .75);
   gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,15,.55)');
@@ -1700,7 +1707,7 @@ const SCRIPT = buildScript();
 function runStage(){
   if (boss) return;                       // během souboje s bossem scénář stojí
   if (clearT > 0){
-    if (clearT > 1 || scroll >= SEA0) clearT--;      // další kolo začne až nad otevřeným mořem
+    if (clearT > 1 || (scroll >= SEA0 && deck.d < 0)) clearT--;      // další kolo začne až nad otevřeným mořem a po odjezdu paluby
     if (clearT === 0){
       // navázat mapu bez skoku: posun o celé periody moře, pak pár vteřin klidu
       loop++; evIdx = 0; stageT = scroll - BG_H; while (stageT <= -SEA_P) stageT += SEA_P;
@@ -2330,20 +2337,16 @@ function drawDeck(){
   if (y1 <= y0) return;
   ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, y1 - y0); ctx.clip();
   // tělo paluby – dlaždice ukotvené k přední hraně, aby jely s ní
-  const base = bot - DECK_EDGE;
-  for (let y = base - Math.ceil((base - y0) / DECK_H) * DECK_H; y < base; y += DECK_H) ctx.drawImage(DECK, 0, y);
-  ctx.drawImage(DECK_FRONT, 0, base);
+  for (let y = bot - Math.ceil((bot - y0) / DECK_H) * DECK_H; y < y1; y += DECK_H) ctx.drawImage(DECK, 0, y);
+  ctx.drawImage(DECK_FRONT, 0, bot - DECK_EDGE);
   if (deck.e >= 0) ctx.drawImage(DECK_BACK, 0, top);
-  // ztmavení: paluba je hluboko pod hráčem a boss i střely nad ní musí vyniknout
-  ctx.fillStyle = 'rgba(6,10,18,.42)'; ctx.fillRect(0, y0, W, y1 - y0);
   // pomalu přejíždějící odlesk světla po kovu
   const gl = (frame * 2) % (H + 200) - 100;
   ctx.fillStyle = 'rgba(166,237,222,.05)'; ctx.fillRect(0, gl, W, 14); ctx.fillRect(0, gl - 3, W, 2);
   ctx.restore();
   // vržený stín konstrukce na krajinu/moře
-  const sh = (y, dir) => { const gr = ctx.createLinearGradient(0, y, 0, y + dir * 46); gr.addColorStop(0, 'rgba(0,0,10,.5)'); gr.addColorStop(1, 'rgba(0,0,10,0)'); ctx.fillStyle = gr; ctx.fillRect(0, Math.min(y, y + dir * 46), W, 46); };
-  if (bot < H + 46) sh(bot, 1);
-  if (deck.e >= 0 && top > -46) sh(top, -1);
+  if (bot < H) ctx.drawImage(DECK_SH[0], 0, bot);
+  if (deck.e >= 0 && top > 0) ctx.drawImage(DECK_SH[1], 0, top - 46);
 }
 // vykreslí pruh pozadí [sy, sy+h) na obrazovku od dy, přes hranice dlaždic
 function bgBlit(sy, h, dy){
@@ -2726,7 +2729,7 @@ function drawEntry(){
     ctx.strokeStyle = cur ? (frame % 20 < 10 ? '#ff7ae0' : '#fff') : 'rgba(255,255,255,.3)'; ctx.lineWidth = 2; ctx.strokeRect(x - 23, y0 + 1, 46, 58);
     const ch = INIT_ABC[e.chars[i]];
     txt(ch === ' ' ? '_' : ch, x, y0 + 14, 32, cur ? '#fff' : '#ffd23a', 'center');
-    if ((cur || touchUI) && stateT >= 30){ const ac = cur ? '#ff7ae0' : 'rgba(255,122,224,.45)', as = touchUI ? 20 : 14; pixTri(x, y0 - 8 - as * .6, as * .6, true, ac); pixTri(x, y0 + 68, as * .6, false, ac); }
+    if ((cur || touchUI) && stateT >= 30){ const ac = cur ? '#ff7ae0' : 'rgba(255,122,224,.45)', as = touchUI ? 20 : 14; pixTri(x, y0 - 6 - as * .6, as, true, ac); pixTri(x, y0 + 66, as, false, ac); }
   }
   if (touchUI){
     const o = ENTRY_OK;
@@ -2804,7 +2807,7 @@ function render(){
   if (state === 'title') drawTitle();
   if (state === 'over') drawOver();
   if (paused){ ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, 0, W, H); txt('PAUSE', W / 2, H / 2 - 16, 28, '#fff', 'center'); txt(touchUI ? 'TAP TO CONTINUE' : 'P/ESC TO CONTINUE', W / 2, H / 2 + 30, 10, '#9fb4d8', 'center'); }
-  if (AU.muteMusic && state !== 'title') txt('♪ OFF', W - 8, 48, 8, '#888', 'right', PIX);
+  if (AU.muteMusic && state !== 'title') txt('MUSIC OFF', W - 8, 48, 8, '#888', 'right');
 }
 
 // ---------- SMYČKA ----------
@@ -2832,7 +2835,7 @@ function tick(now){
 let reloading = false, lostSince = 0;
 const mid = SHIP[(SHIP_N - 1) / 2];
 // kontrolní body: střed každé dlaždice pozadí (vždy neprůhledný) a střed letadla hráče
-const PROBES = BG.map(c => [c, c.width >> 1, c.height >> 1]).concat([[mid, mid.width >> 1, mid.height >> 1]]);
+const PROBES = BG.map(c => [c, c.width >> 1, c.height >> 1]).concat([[mid, mid.width >> 1, mid.height >> 1], [DECK, W >> 1, DECK_H >> 1]]);
 // pixel se čte přes malé pomocné plátno – přímé čtení z dlaždic by je Chrome mohl přepnout do pomalého režimu
 const PROBE_C = document.createElement('canvas'); PROBE_C.width = PROBE_C.height = 1;
 const PROBE_G = PROBE_C.getContext('2d', { willReadFrequently: true });
@@ -2857,7 +2860,7 @@ function gfxReload(){
   location.reload();
 }
 const onCtxEvent = () => setTimeout(gfxCheck, 300);
-for (const c of [cv, LOW, ...BG, mid]){ c.addEventListener('contextlost', onCtxEvent); c.addEventListener('contextrestored', onCtxEvent); }
+for (const c of [cv, LOW, ...BG, mid, DECK]){ c.addEventListener('contextlost', onCtxEvent); c.addEventListener('contextrestored', onCtxEvent); }
 // pojistka bez událostí: jen levná kontrola stavu, čtení pixelů až když je kontext opravdu ztracený
 setInterval(() => { if (anyLost() || lostSince) gfxCheck(); }, 1000);
 requestAnimationFrame(tick);
