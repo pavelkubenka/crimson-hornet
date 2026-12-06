@@ -669,6 +669,68 @@ const CLOUDS = [0, 1, 2].map(k => mk(280, 170, g => {
     g.fillStyle = gr; circ(g, x, y, r); g.fill();
   }
 }));
+// ---------- PALUBA LETÍCÍ PEVNOSTI: pozadí při příletu a souboji s hlavním bossem ----------
+// Pod hráčem se vysune obří kovová paluba (boční stěny trupu, hangárové pruhy, větrací mříže, světla).
+// Dlaždice DECK_H je svisle bezešvá; DECK_FRONT je přední hrana konstrukce (vjezd), DECK_BACK zadní (odjezd).
+const DECK_H = 640, DECK_EDGE = 64;
+const DECK_C = { base: '#232a33', plate: '#2c343e', hull: '#3a434d', dark: '#0a0f14', rib: '#5c6870', light: '#a9bcc4', acc: '#ffa860', red: '#c4281e' };
+const DECK = mk(W, DECK_H, g => {
+  const R = mulberry32(1938), C = DECK_C;
+  g.fillStyle = C.base; g.fillRect(0, 0, W, DECK_H);
+  // ocelové pláty paluby, střídavě tmavší
+  for (let y = 0; y < DECK_H; y += 40) for (let x = 108; x < W - 108; x += 44){ g.fillStyle = R() < .45 ? C.plate : C.base; g.fillRect(x + 1, y + 1, 42, 38); }
+  // špína a odřeniny (nepřesahují okraj dlaždice → bez švu)
+  for (let i = 0; i < 2600; i++){
+    const h = 1 + R() * 2, y = R() * (DECK_H - h);
+    g.globalAlpha = R() * .1; g.fillStyle = i % 2 ? '#04070a' : C.light; g.fillRect(R() * W | 0, y, 2 + R() * 16, h);
+  }
+  g.globalAlpha = 1;
+  // boční stěny trupu s žebry a výstupky (zrcadlově)
+  for (const s of [-1, 1]){
+    g.save(); g.translate(s < 0 ? 0 : W, 0); g.scale(-s, 1);
+    g.fillStyle = C.dark; g.fillRect(0, 0, 108, DECK_H);
+    g.fillStyle = C.hull; g.fillRect(0, 0, 100, DECK_H);
+    g.fillStyle = C.dark; g.fillRect(66, 0, 18, DECK_H);
+    g.fillStyle = C.rib; g.fillRect(65, 0, 2, DECK_H); g.fillRect(84, 0, 2, DECK_H);
+    for (let row = 0; row < DECK_H; row += 80){
+      const ext = 72 + R() * 64;
+      g.fillStyle = 'rgba(4,8,12,.6)'; g.fillRect(0, row + 8, ext + 7, 30);     // stín výstupku
+      g.fillStyle = C.hull; g.fillRect(0, row, ext, 32);
+      g.fillStyle = 'rgba(170,185,190,.25)'; g.fillRect(0, row, ext, 2);       // osvětlená hrana
+      g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(6, row + 10, 48, 13);
+      g.fillStyle = 'rgba(196,231,213,.3)'; for (let i = 0; i < 7; i++) g.fillRect(8 + i * 6, row + 12, 2, 8);  // větrací mříž
+      g.fillStyle = C.acc; g.fillRect(ext - 6, row + 10, 3, 9);                // poziční světlo
+      g.fillStyle = 'rgba(4,8,12,.75)'; g.fillRect(22, row + 44, 37, 24);       // průlez
+      g.fillStyle = 'rgba(190,212,203,.3)'; g.fillRect(24, row + 47, 31, 2);
+    }
+    g.restore();
+  }
+  // přistávací pruhy a šipky
+  g.fillStyle = 'rgba(245,188,150,.32)';
+  for (let y = 12; y < DECK_H; y += 40){ g.fillRect(170, y, 3, 16); g.fillRect(W - 173, y, 3, 16); }
+  g.fillStyle = 'rgba(255,214,120,.2)';
+  for (let y = 120; y < DECK_H; y += 320){ g.beginPath(); g.moveTo(W / 2, y); g.lineTo(W / 2 + 22, y + 26); g.lineTo(W / 2 + 10, y + 26); g.lineTo(W / 2, y + 14); g.lineTo(W / 2 - 10, y + 26); g.lineTo(W / 2 - 22, y + 26); g.closePath(); g.fill(); }
+  // hangárová vrata s žebrováním
+  for (let y = 40; y < DECK_H; y += 160){
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(190, y, 100, 44);
+    g.strokeStyle = 'rgba(188,213,204,.18)'; g.lineWidth = 1; g.strokeRect(190.5, y + .5, 99, 43);
+    g.fillStyle = 'rgba(0,0,0,.35)'; for (let x = 197; x < 284; x += 8) g.fillRect(x, y + 6, 3, 32);
+    hazard(g, 190, y + 46, 100, 4, 4);
+  }
+});
+// přední hrana konstrukce: zkosené pancéřové pláty, řada světel, výstražný pruh (spodní okraj = konec pevnosti)
+const DECK_FRONT = mk(W, DECK_EDGE, g => {
+  const C = DECK_C, E = DECK_EDGE;
+  g.drawImage(DECK, 0, 0, W, E, 0, 0, W, E);
+  g.fillStyle = C.dark; g.fillRect(0, E - 30, W, 30);
+  g.fillStyle = C.hull; g.fillRect(0, E - 28, W, 22);
+  g.fillStyle = 'rgba(170,185,190,.3)'; g.fillRect(0, E - 28, W, 2);
+  g.fillStyle = '#4a545e'; g.fillRect(0, E - 8, W, 6);
+  g.fillStyle = C.dark; for (let x = 0; x < W; x += 40) g.fillRect(x, E - 28, 2, 26);   // spáry plátů
+  hazard(g, 0, E - 40, W, 8, 6);
+  for (let x = 20; x < W; x += 40){ g.fillStyle = C.red; g.fillRect(x, E - 20, 6, 4); g.fillStyle = 'rgba(255,120,90,.35)'; g.fillRect(x - 2, E - 22, 10, 8); }
+});
+const DECK_BACK = mk(W, DECK_EDGE, g => { g.translate(0, DECK_EDGE); g.scale(1, -1); g.drawImage(DECK_FRONT, 0, 0); });
 const VIGNETTE = mk(W, H, g => {
   const gr = g.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .75);
   gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,15,.55)');
@@ -1471,6 +1533,8 @@ const inp = n => keys[n] || pad[n];
 let state = 'title', paused = false, frame = 0, scroll = 0, stateT = 0;
 let P, bullets = [], pshots = [], enemies = [], items = [], parts = [], clouds = [];
 let boss = null, clearT = 0;
+// paluba pevnosti: d = o kolik se přední hrana vysunula (px), e = o kolik se vysunula zadní hrana při odjezdu (-1 = ještě ne)
+const deck = { d: -1, e: -1 };
 let score = 0, hi = 0, combo = 0, comboT = 0, maxCombo = 0, hyperG = 0, hyperT = 0, bombT = 0, shake = 0, flash = 0, loop = 0, stageT = 0, evIdx = 0, banner = null;
 // ---------- TABULKA 5 NEJLEPŠÍCH ----------
 const BOARD_KEY = 'crimson_hornet_board', BOARD_N = 5;
@@ -1789,13 +1853,13 @@ function startGame(){
   P = newPlayer();
   bullets = []; pshots = []; enemies = []; items = []; parts = [];
   score = 0; combo = 0; comboT = 0; maxCombo = 0; hyperG = 0; hyperT = 0; bombT = 0; loop = 0; stageT = 0; evIdx = 0; banner = null;
-  boss = null; clearT = 0; scroll = 0; nextExtend = EXTENDS[0]; extendFx = []; victT = 0;
+  boss = null; clearT = 0; scroll = 0; deck.d = deck.e = -1; nextExtend = EXTENDS[0]; extendFx = []; victT = 0;
   P.inv = 120; state = 'play'; stateT = 0; paused = false;
 }
 function toTitle(){
   P = newPlayer(); P.y = H - 130; P.entry = 0;
   bullets = []; pshots = []; enemies = []; items = []; parts = [];
-  boss = null; clearT = 0; banner = null; hyperT = 0; bombT = 0; extendFx = []; victT = 0;
+  boss = null; clearT = 0; banner = null; deck.d = deck.e = -1; hyperT = 0; bombT = 0; extendFx = []; victT = 0;
   state = 'title'; stateT = 0; paused = false;
 }
 function saveHi(){ try { localStorage.setItem('crimson_hornet_hi', '' + hi); } catch (e){} }
@@ -2199,6 +2263,7 @@ function update(){
   if (state === 'play' && !boss && clearT === 0) scroll = stageT < 0 ? stageT + BG_H : stageT;
   else if (state === 'play'){ scroll += 1; if (scroll + H > BG_H + 100) scroll -= SEA_P; }
   else scroll = (scroll + 1) % BG_H;
+  updateDeck();
   for (const c of clouds){ c.y += c.v; if (c.y > H + 120){ c.y = -260; c.x = rnd(-80, W - 120); c.k = rnd(3) | 0; c.s = rnd(.8, 1.5); } }
   if (state === 'title'){
     P.x = W / 2 + Math.sin(frame * .02) * 40; P.y = H - 150 + Math.sin(frame * .033) * 10; P.bank = Math.cos(frame * .02) * .6;
@@ -2240,9 +2305,45 @@ function update(){
 
 // ---------- VYKRESLOVÁNÍ ----------
 function drawBG(){
+  // celou obrazovku kryje paluba → krajinu pod ní není třeba kreslit
+  if (deck.d >= H + 40 && deck.e < 0) return drawDeck();
   const off = Math.floor(scroll % BG_H), sy = BG_H - off - H;
   if (sy >= 0) bgBlit(sy, H, 0);
   else { const h1 = -sy; bgBlit(BG_H - h1, h1, 0); bgBlit(0, H - h1, h1); }
+  drawDeck();
+}
+function updateDeck(){
+  if (state !== 'play' && state !== 'over' && state !== 'entry'){ deck.d = deck.e = -1; return; }
+  if (deck.d < 0){
+    if (state === 'play' && clearT === 0 && (boss || (stageT >= BOSS_T - 520 && stageT < BOSS_T + 600))) deck.d = 0;
+    return;
+  }
+  deck.d++;
+  if (deck.e < 0 && clearT > 0) deck.e = 0;           // boss poražen nebo uletěl → paluba odjíždí
+  if (deck.e >= 0 && ++deck.e > H + DECK_EDGE + 60){ deck.d = deck.e = -1; }
+}
+// paluba se posouvá stejně rychle jako krajina; kryje pás obrazovky [top, bot]
+function drawDeck(){
+  if (deck.d < 0) return;
+  const bot = deck.d, top = deck.e < 0 ? -1e9 : deck.e;
+  const y0 = Math.max(0, top), y1 = Math.min(H, bot);
+  if (y1 <= y0) return;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, y1 - y0); ctx.clip();
+  // tělo paluby – dlaždice ukotvené k přední hraně, aby jely s ní
+  const base = bot - DECK_EDGE;
+  for (let y = base - Math.ceil((base - y0) / DECK_H) * DECK_H; y < base; y += DECK_H) ctx.drawImage(DECK, 0, y);
+  ctx.drawImage(DECK_FRONT, 0, base);
+  if (deck.e >= 0) ctx.drawImage(DECK_BACK, 0, top);
+  // ztmavení: paluba je hluboko pod hráčem a boss i střely nad ní musí vyniknout
+  ctx.fillStyle = 'rgba(6,10,18,.42)'; ctx.fillRect(0, y0, W, y1 - y0);
+  // pomalu přejíždějící odlesk světla po kovu
+  const gl = (frame * 2) % (H + 200) - 100;
+  ctx.fillStyle = 'rgba(166,237,222,.05)'; ctx.fillRect(0, gl, W, 14); ctx.fillRect(0, gl - 3, W, 2);
+  ctx.restore();
+  // vržený stín konstrukce na krajinu/moře
+  const sh = (y, dir) => { const gr = ctx.createLinearGradient(0, y, 0, y + dir * 46); gr.addColorStop(0, 'rgba(0,0,10,.5)'); gr.addColorStop(1, 'rgba(0,0,10,0)'); ctx.fillStyle = gr; ctx.fillRect(0, Math.min(y, y + dir * 46), W, 46); };
+  if (bot < H + 46) sh(bot, 1);
+  if (deck.e >= 0 && top > -46) sh(top, -1);
 }
 // vykreslí pruh pozadí [sy, sy+h) na obrazovku od dy, přes hranice dlaždic
 function bgBlit(sy, h, dy){

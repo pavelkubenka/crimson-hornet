@@ -40,6 +40,8 @@
   zničení v `kill()`. Velcí nepřátelé (behemoth, hive) při příletu bosse odlétají.
 - Skóre a životy: `addScore()`, hranice života navíc jsou v `EXTENDS` (3, 8, 15, 24, 35, 48 mil., pak po 15 mil.),
   maximum `LIVES_MAX`. Hranice odpovídají typickému skóre hráče na konci misí. Až bude známé skóre z konce 4. mise, dorovnat je.
+- Paluba pevnosti (`DECK`, `DECK_FRONT`, `DECK_BACK`, `deck`, `updateDeck()`, `drawDeck()`): pozadí při příletu
+  a souboji s hlavním bossem. Vjíždí od `BOSS_T - 520`, po konci souboje (`clearT`) odjede a kolo pokračuje nad mořem.
 - Texty: `txt(s, x, y, size, col, align, font = PIX)` kreslí do `MAIN`. Obrazovky `drawTitle()`, `drawEntry()`,
   `drawBoard()`, game over a pauza v `render()`.
 - Hudba a zvuky: WebAudio, `AU`, `SFX`, `musicTick()` a `musicMode()` ('normal' / 'intro' / 'boss' / 'victory').
@@ -57,5 +59,7 @@
   `setT(t)`, `loop` (lze nastavit), `bullets`, `paused`, `music` atd. Přes něj lze skočit do libovolného času mise nebo kola.
 - Hra se při ztrátě fokusu okna (`blur`) sama pozastaví, což se při spouštění JS z nástrojů děje pořád.
   V testu to potlačí `addEventListener('blur', e => e.stopImmediatePropagation(), true)`.
+- Když je panel vestavěného prohlížeče skrytý, `requestAnimationFrame` neběží a hra stojí. Pak testovat přes
+  `/.claude/raf.html` (necommituje se): hru otevře v iframe a smyčku pohání časovačem; háček je `f.contentWindow.__game`.
 - Do pole `bullets` nevkládat ručně vyrobené objekty: chybí jim sprite a herní smyčka spadne.
 - Zvuk se v automatickém testu ověřit nedá, to musí posoudit uživatel.
