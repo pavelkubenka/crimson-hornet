@@ -1434,6 +1434,8 @@ const held = new Set();
 const releaseKeys = () => { held.clear(); for (const k in keys) keys[k] = false; };
 addEventListener('keydown', e => {
   if (e.code === 'KeyG' && state !== 'entry'){ PX = PX === 2 ? 3 : 2; setupLow(); e.preventDefault(); return; }
+  // F9 na úvodní obrazovce: vymazání tabulky skóre (pojistka – podruhé do 3 s)
+  if (e.code === 'F9'){ e.preventDefault(); if (state === 'title' && !e.repeat) boardResetKey(); return; }
   if (state === 'entry'){
     // při zápisu do tabulky mají přednost psaná písmena a Backspace
     if (e.key && e.key.length === 1 && /[a-z0-9.!?-]/i.test(e.key)){ e.preventDefault(); if (!e.repeat) entryType(e.key.toUpperCase()); return; }
@@ -1556,6 +1558,15 @@ try {
 } catch (e){}
 try { hi = Math.max(board[0].s, +localStorage.getItem('crimson_hornet_hi') || 0); } catch (e){ hi = board[0].s; }
 function saveBoard(){ try { localStorage.setItem(BOARD_KEY, JSON.stringify(board)); } catch (e){} }
+// vymazání tabulky do výchozího stavu: první F9 se jen zeptá, druhé do 3 s smaže; rst.f = snímek, rst.done = smazáno
+const rst = { f: -1e9, done: false };
+function boardResetKey(){
+  if (!rst.done && frame - rst.f < 180){
+    board = DEFAULT_BOARD.map(e => ({ ...e })); lastRank = -1; hi = board[0].s;
+    saveBoard(); saveHi(); rst.done = true; SFX.item();
+  } else rst.done = false;
+  rst.f = frame;
+}
 function newPlayer(){
   return { x: W / 2, y: H + 40, bank: 0, power: 1, lives: 3, bombs: 3, inv: 0, dead: 0, entry: 70, shotCD: 0, mode: 'none',
     opts: [0, 1, 2, 3].map(() => ({ x: W / 2, y: H + 40 })), laserEnd: 0, laserTarget: null, laserT: 0 };
@@ -2687,7 +2698,8 @@ function drawTitle(){
   ctx.lineWidth = 8; ctx.strokeStyle = '#1a0000';
   for (const [s, y] of [['CRIMSON', 120], ['HORNET', 172]]){ ctx.strokeText(s, W / 2, y); ctx.fillStyle = g; ctx.fillText(s, W / 2, y); }
   ctx.restore();
-  if ((frame / 420 | 0) % 2 === 1){
+  const rsOn = frame - rst.f < 180;   // dotaz nebo potvrzení vymazání tabulky
+  if (rsOn || (frame / 420 | 0) % 2 === 1){
     drawBoard(290, lastRank);
   } else {
     const lines = touchUI
@@ -2700,6 +2712,7 @@ function drawTitle(){
   }
   if (frame % 60 < 40) txt(touchUI ? 'TAP TO START' : 'PRESS Z TO START', W / 2, H - 110 - 70, 14, '#fff', 'center');
   txt('HI ' + String(hi).padStart(10, '0'), W / 2, H - 30, 9, '#ffd23a', 'center');
+  if (rsOn) txt(rst.done ? 'TOP 5 RESET' : 'F9 AGAIN TO RESET TOP 5', W / 2, H - 70, 9, rst.done ? '#7ae8ff' : (frame % 16 < 8 ? '#ff5a5a' : '#fff'), 'center');
 }
 const RANK_ORD = ['1ST', '2ND', '3RD', '4TH', '5TH'], RANK_COL = ['#ffd23a', '#dfe3ec', '#e39a62', '#9fb4d8', '#9fb4d8'];
 function drawBoard(y, hl){

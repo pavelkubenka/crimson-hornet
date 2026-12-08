@@ -50,6 +50,8 @@
   (ovladač nebo karta, Windows LiveKernelEvent 141) smažou plátna a hra se pak znovu načte.
   Obnova bez ztráty rozehrané hry byla zvažovaná, uživatel ji zatím nechce.
 - Úložiště: `localStorage` `crimson_hornet_hi` a tabulka skóre (`BOARD_KEY`), `sessionStorage` `crimson_hornet_gfx`.
+  Tabulku vrací do výchozího stavu (`DEFAULT_BOARD`) dvojí stisk F9 na úvodní obrazovce (`boardResetKey()`);
+  v návodu záměrně není.
 
 ## Testování
 
