@@ -2708,7 +2708,7 @@ function drawTitle(){
   } else {
     const lines = touchUI
       ? [['DRAG', 'MOVE + SHOT'], ['LASER', 'HOLD FOR LASER'], ['BOMB', 'BOMB'], ['HYPER', 'WHEN CHARGED'], ['II', 'PAUSE']]
-      : [['ARROWS/WASD', 'MOVE'], ['Z/SPACE', 'SHOT'], ['X/SHIFT', 'LASER + SLOW'], ['C', 'BOMB'], ['V', 'HYPER'], ['P/ESC', 'PAUSE'], ['M', 'MUSIC'], ['G', 'PIXEL SIZE']];
+      : [['ARROWS/WASD', 'MOVE'], ['Z/SPACE', 'SHOT'], ['X/SHIFT', 'LASER + SLOW'], ['C', 'BOMB'], ['V', 'HYPER'], ['P/ESC', 'PAUSE'], ['M', 'MUSIC'], ['G', 'PIXEL SIZE'], ['F9/DEL X2', 'RESET TOP 5']];
     let y = 296;
     for (const [k, v] of lines){ txt(k, W / 2 - 10, y, 10, '#ffd23a', 'right'); txt(v, W / 2 + 10, y, 10, '#e8ecff', 'left'); y += 21; }
     txt('CHAIN HITS FOR COMBO', W / 2, y + 8, 8, '#9fb4d8', 'center');
