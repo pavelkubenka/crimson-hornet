@@ -1434,8 +1434,9 @@ const held = new Set();
 const releaseKeys = () => { held.clear(); for (const k in keys) keys[k] = false; };
 addEventListener('keydown', e => {
   if (e.code === 'KeyG' && state !== 'entry'){ PX = PX === 2 ? 3 : 2; setupLow(); e.preventDefault(); return; }
-  // F9 na úvodní obrazovce: vymazání tabulky skóre (pojistka – podruhé do 3 s)
-  if (e.code === 'F9'){ e.preventDefault(); if (state === 'title' && !e.repeat) boardResetKey(); return; }
+  // F9 nebo Delete na úvodní obrazovce či po konci hry: vymazání tabulky skóre (pojistka – podruhé do 3 s);
+  // Delete kvůli notebookům, kde F9 bez Fn ovládá jas/hlasitost a do prohlížeče se nedostane
+  if (e.code === 'F9' || e.code === 'Delete'){ e.preventDefault(); if ((state === 'title' || state === 'over') && !e.repeat) boardResetKey(e.code === 'F9' ? 'F9' : 'DEL'); return; }
   if (state === 'entry'){
     // při zápisu do tabulky mají přednost psaná písmena a Backspace
     if (e.key && e.key.length === 1 && /[a-z0-9.!?-]/i.test(e.key)){ e.preventDefault(); if (!e.repeat) entryType(e.key.toUpperCase()); return; }
@@ -1558,10 +1559,13 @@ try {
 } catch (e){}
 try { hi = Math.max(board[0].s, +localStorage.getItem('crimson_hornet_hi') || 0); } catch (e){ hi = board[0].s; }
 function saveBoard(){ try { localStorage.setItem(BOARD_KEY, JSON.stringify(board)); } catch (e){} }
-// vymazání tabulky do výchozího stavu: první F9 se jen zeptá, druhé do 3 s smaže; rst.f = snímek, rst.done = smazáno
-const rst = { f: -1e9, done: false };
-function boardResetKey(){
-  if (!rst.done && frame - rst.f < 180){
+// vymazání tabulky do výchozího stavu: první stisk se jen zeptá, druhý do 3 s smaže
+// rst.f = snímek posledního stisku, rst.done = smazáno, rst.k = název klávesy pro výzvu
+const rst = { f: -1e9, done: false, k: 'F9' };
+function boardResetKey(k){
+  const again = !rst.done && rst.k === k && frame - rst.f < 180;   // potvrzení stejnou klávesou
+  rst.k = k;
+  if (again){
     board = DEFAULT_BOARD.map(e => ({ ...e })); lastRank = -1; hi = board[0].s;
     saveBoard(); saveHi(); rst.done = true; SFX.item();
   } else rst.done = false;
@@ -2712,7 +2716,12 @@ function drawTitle(){
   }
   if (frame % 60 < 40) txt(touchUI ? 'TAP TO START' : 'PRESS Z TO START', W / 2, H - 110 - 70, 14, '#fff', 'center');
   txt('HI ' + String(hi).padStart(10, '0'), W / 2, H - 30, 9, '#ffd23a', 'center');
-  if (rsOn) txt(rst.done ? 'TOP 5 RESET' : 'F9 AGAIN TO RESET TOP 5', W / 2, H - 70, 9, rst.done ? '#7ae8ff' : (frame % 16 < 8 ? '#ff5a5a' : '#fff'), 'center');
+  drawResetMsg(H - 70);
+}
+// dotaz / potvrzení vymazání tabulky (úvodní obrazovka i konec hry)
+function drawResetMsg(y){
+  if (frame - rst.f >= 180) return;
+  txt(rst.done ? 'TOP 5 RESET' : rst.k + ' AGAIN TO RESET TOP 5', W / 2, y, 9, rst.done ? '#7ae8ff' : (frame % 16 < 8 ? '#ff5a5a' : '#fff'), 'center');
 }
 const RANK_ORD = ['1ST', '2ND', '3RD', '4TH', '5TH'], RANK_COL = ['#ffd23a', '#dfe3ec', '#e39a62', '#9fb4d8', '#9fb4d8'];
 function drawBoard(y, hl){
@@ -2767,6 +2776,7 @@ function drawOver(){
   if (lastRank === 0) txt('NEW RECORD!', W / 2, 218, 12, frame % 20 < 10 ? '#ff7ae0' : '#7ae8ff', 'center');
   drawBoard(262, lastRank);
   if (stateT > 80 && frame % 60 < 40) txt(touchUI ? 'TAP TO RETRY' : 'PRESS Z TO RETRY', W / 2, 520, 12, '#fff', 'center');
+  drawResetMsg(560);
 }
 
 function render(){
