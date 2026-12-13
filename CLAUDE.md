@@ -27,6 +27,8 @@
   a velkými písmeny, aby se vešly do šířky 480.
 - **Vzhled letadel:** měkké „předrenderované 3D“ stínování z `relief()` uživatel chce zachovat.
   Experiment s kreslenou ilustrací (tuš na obrysech, stínování v plochách) odmítl.
+  Odmítl i zcela nové modely nepřátel ve stylu Junyi Inoueho (dieselpunk, ošoupaný nátěr, měděný boss);
+  stávající podoba nepřátel zůstává.
 
 ## Orientace v kódu (`index.html`)
 
