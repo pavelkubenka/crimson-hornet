@@ -760,6 +760,7 @@ function mirPts(pts){ return pts.concat(pts.map(([x, y]) => [-x, y])); }
 const mir = segs => segs.concat(segs.map(s => s.map((v, i) => i % 2 ? v : -v)));
 const both = fn => { fn(-1); fn(1); };
 const sides = fn => [fn(-1), fn(1)];
+const dia = (s) => POLY([[0, -s], [s, 0], [0, s], [-s, 0]]);
 function segs(g, list){ g.beginPath(); for (const s of list){ g.moveTo(s[0], s[1]); for (let i = 2; i < s.length; i += 2) g.lineTo(s[i], s[i + 1]); } g.stroke(); }
 function grime(g, seed, n, a = .07, size = 1.2){
   const R = mulberry32(seed), [x0, y0, x1, y1] = LBOX;
@@ -769,6 +770,22 @@ function grime(g, seed, n, a = .07, size = 1.2){
     g.beginPath(); g.ellipse(x, y, r, r * (.4 + R() * .8), R() * 3, 0, TAU); g.fill();
   }
 }
+function streaks(g, seed, n, xa, xb, y0, len, a = .2, dir = 1){
+  const R = mulberry32(seed); g.lineCap = 'round';
+  for (let i = 0; i < n; i++){
+    const x = lerp(xa, xb, R()), y = y0 + R() * 3 * dir, l = len * (.4 + R() * .6);
+    const gr = g.createLinearGradient(0, y, 0, y + dir * l); gr.addColorStop(0, `rgba(18,14,10,${a})`); gr.addColorStop(1, 'rgba(18,14,10,0)');
+    g.strokeStyle = gr; g.lineWidth = .6 + R() * 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - .5) * 1.5, y + dir * l); g.stroke();
+  }
+}
+function camo(g, seed, n, col, r0, r1){
+  const R = mulberry32(seed), [x0, y0, x1, y1] = LBOX; g.fillStyle = col;
+  for (let i = 0; i < n; i++){
+    const x = x0 + R() * (x1 - x0), y = y0 + R() * (y1 - y0), r = r0 + R() * (r1 - r0);
+    g.beginPath(); for (let k = 0; k < 8; k++){ const a = k / 8 * TAU, rr = r * (.55 + R() * .55); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * .8); }
+    g.closePath(); g.fill();
+  }
+}
 function stencil(g, text, x, y, size, col){ g.font = `bold ${size}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(text, x, y); }
 function hazard(g, x, y, w, h, step = 3){
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
@@ -776,6 +793,7 @@ function hazard(g, x, y, w, h, step = 3){
   for (let i = -h; i < w + h; i += step * 2){ g.beginPath(); g.moveTo(x + i, y); g.lineTo(x + i + step, y); g.lineTo(x + i + step + h, y + h); g.lineTo(x + i + h, y + h); g.closePath(); g.fill(); }
   g.restore();
 }
+function roundel(g, x, y, r, c1, c2){ circ(g, x, y, r); g.fillStyle = c2; g.fill(); circ(g, x, y, r * .72); g.fillStyle = c1; g.fill(); circ(g, x, y, r * .3); g.fillStyle = c2; g.fill(); }
 const GLASS = (x, y, rx, ry, z, t, amber) => ({ p: ELL(x, y, rx, ry), c: amber ? '#4a1e08' : '#10294a', z, t, r: Math.min(rx, ry), spec: .95, shin: 80, deco: g => {
   g.fillStyle = 'rgba(6,6,10,.6)'; circ(g, x, y + ry * .1, Math.min(rx, ry) * .55); g.fill();
   const gr = g.createLinearGradient(x - rx, y - ry, x + rx * .7, y + ry);
@@ -888,480 +906,263 @@ function tints(img, w, h){
 const reliefSprite = (w, h, parts, S = 3, o) => tints(relief(w, h, S, parts, o), w, h);
 
 // ---------- NEPŘÁTELÉ (nos míří dolů, +y) ----------
-// Křídla, trupy a prosklení se sestaví jen při startu. Všechny rozměry jsou
-// v herních souřadnicích, aby střely, rotory a plameny seděly při obou PX.
-const STEEL = '#334361', INK = '#15182f', PEARL = '#fff2ca', GOLD = '#ffb326';
-const shell = (p, c, z, t, r, opt) => ({ p, c, z, t, r, spec: .36, shin: 26, ...opt });
-const plates = (pts, ...material) => sides(s => shell(POLY(pts.map(([x, y]) => [s * x, y])), ...material));
-function stripes(g, color, width, lines){
-  g.strokeStyle = color; g.lineWidth = width; segs(g, lines);
-}
-function louvers(g, x, y, w, n, pitch = 5){
-  for (let i = 0; i < n; i++){
-    const top = y + i * pitch;
-    g.fillStyle = '#0c1022'; g.fillRect(x - w / 2, top, w, pitch * .65);
-    g.fillStyle = '#9bacc0'; g.fillRect(x - w / 2, top + pitch * .65, w, pitch * .2);
-  }
-}
-// Klenuté průzory s jediným světlým odrazem čitelným i po zmenšení na pár bodů.
-function visor(x, y, w, h, z, cold = false){
-  return shell(ELL(x, y, w, h), INK, z, w * .48, Math.min(w, h), {
-    spec: .58, shin: 55, deco: g => {
-      const gr = g.createLinearGradient(x, y - h, x, y + h);
-      gr.addColorStop(0, cold ? '#9cffff' : '#fff1aa');
-      gr.addColorStop(.32, cold ? '#10c3f4' : '#ff7417');
-      gr.addColorStop(.72, cold ? '#122154' : '#820f28');
-      gr.addColorStop(1, '#101029');
-      g.fillStyle = gr; circ(g, x, y, w + h); g.fill();
-      g.fillStyle = '#ffffec'; circ(g, x - w * .32, y - h * .37, Math.min(w, h) * .32); g.fill();
-    }
-  });
-}
-// Čočka v osazení s radiálními zámky. Střed zároveň určuje zdroj záře.
-function port(x, y, r, z, rim = GOLD){
-  return [
-    shell(ELL(x, y, r + 2, r + 2), INK, z, 2, 1.5),
-    shell(ELL(x, y, r, r), rim, z + 1, 2, r * .26, {
-      deco: g => {
-        g.save(); g.translate(x, y); g.fillStyle = STEEL;
-        for (let i = 0; i < 6; i++){ g.rotate(TAU / 6); g.fillRect(-r * .1, -r, r * .2, r * .27); }
-        g.restore();
-      }
-    }),
-    shell(ELL(x, y, r * .69, r * .69), INK, z + 1, 1, 1),
-    visor(x, y, r * .5, r * .5, z + 2)
-  ];
-}
-// Žebrované trysky a barevné kapotáže velkých strojů.
-function nacelle(x, y, w, h, color){
-  const r = w / 2;
-  return [
-    shell(RR(x - r * .8, y - 2, w * .8, h, r * .28), STEEL, 2, 4, r, {
-      deco: g => louvers(g, x, y, w * .7, 3, 4)
-    }),
-    shell(RR(x - r, y + 9, w, h - 9, r), color, 3, r * .81, r, {
-      deco: g => {
-        g.fillStyle = INK; g.fillRect(x - r, y + 15, w, 5);
-        g.fillStyle = GOLD; g.fillRect(x - r, y + 15, w, 2);
-        stripes(g, PEARL, 2, [[x - r * .44, y + 22, x - r * .44, y + h - 11]]);
-        if (h >= 58){
-          louvers(g, x, y + 25, w * .5, 3, 4);
-          stripes(g, INK, 3, [[x - r, y + h - 20, x, y + h - 15, x + r, y + h - 20]]);
-        }
-      },
-      grv: g => segs(g, [[x - r, y + h - 10, x + r, y + h - 10]])
-    }),
-    shell(ELL(x, y + h - 5, r * .74, r * .36), '#0a0c1b', 4, 1, 1, { spec: .1 })
-  ];
-}
-
-// WASP – krátká žlutá křídla, dvojitá ocasní vidlice a pruhovaný zadeček.
 const SPR_WASP = reliefSprite(44, 44, [
-  ...plates([[3, -6], [8, -19], [14, -18], [12, -7], [5, 5]], '#71789f', 0, 2, 2, {
-    deco: g => { g.fillStyle = GOLD; g.fillRect(-14, -20, 28, 8); }
-  }),
-  shell(SP([[0, -6], [12, -8], [21, -2], [20, 10], [16, 14], [12, 6], [0, 9]]), INK, 0, 1.5, 2),
-  ...plates([[4, -4], [12, -8], [21, -2], [20, 10], [16, 14], [12, 6], [6, 8]], '#ffba0a', 1, 2, 4, {
-    deco: g => stripes(g, '#ff7620', 4, mir([[12, -9, 15, 2, 21, 5]]))
-  }),
-  shell(SP([[0, -20], [4, -18], [7, -3], [6, 10], [0, 20]]), '#262137', 1, 4, 6, {
-    deco: g => {
-      g.fillStyle = GOLD; for (const y of [-14, -7]) g.fillRect(-7, y, 14, 4);
-      g.fillStyle = PEARL; g.fillRect(-6, 12, 12, 8);
-    }
-  }),
-  visor(0, 5, 4.7, 6.4, 5, true)
+  { p: SP([[0, -18], [8.5, -16], [9.5, -12.5], [3, -12], [0, -12]]), c: '#56623f', z: 0, t: .9, r: 2, lin: true, spec: .25, deco: g => camo(g, 3, 3, '#3c4529', 1.5, 3), grv: g => segs(g, mir([[3, -13.5, 9, -13.4]])) },
+  { p: SP([[0, -5], [18, 2.5], [20.5, 7.5], [15, 9.5], [4, 6.5], [0, 6.5]]), c: '#5f6b48', z: 0, t: 1.1, r: 3.5, lin: true, spec: .25,
+    deco: g => { camo(g, 7, 8, '#3c4529', 2, 4.2); camo(g, 9, 5, '#86825a', 1.5, 3); both(s => roundel(g, s * 12.5, 3.6, 2.4, '#d8661a', '#20160c')); grime(g, 5, 40, .06, .8); },
+    grv: g => segs(g, mir([[9, 6.9, 17, 8.6], [9, 6.9, 9.2, 8.2], [6, -1.5, 16.5, 3.3]])) },
+  ...sides(s => ({ p: RR(s * 6.8 - .5, 5, 1, 6, .5), c: '#1c1e18', z: 1, t: .8, r: .5, spec: .5 })),
+  { p: SP([[0, -20], [3.2, -17], [4.4, -4], [4.4, 8], [2.8, 14.5], [0, 20]]), c: '#6a7650', z: .6, t: 3.6, r: 3.8, spec: .3,
+    deco: g => { camo(g, 13, 4, '#47512f', 1.5, 2.6); g.fillStyle = 'rgba(215,200,145,.8)'; g.fillRect(-.35, -16, .7, 8); },
+    grv: g => segs(g, [[-4.4, -9, 4.4, -9], [-4.4, 1, 4.4, 1], [-2.6, 13.5, 2.6, 13.5]]) },
+  { p: POLY([[0, 20.5], [2, 15.6], [-2, 15.6]]), c: '#2d2e29', z: .6, t: 2.6, r: 1.5, spec: .3 },
+  { p: POLY([[-.9, -19.5], [.9, -19.5], [1.1, -9], [-1.1, -9]]), c: '#4a5433', z: 2.4, t: 3.6, r: .9, spec: .3 },
+  { p: ELL(0, -20.2, 2.2, 1.5), c: '#55565e', z: .8, t: 1.5, r: 1, spec: .8, shin: 40 },
+  GLASS(0, 7, 2.2, 4.6, 3.4, 1.6, true),
 ]);
 
-// HORNET – vrtulník s dvojicí zahnutých ramen a štíhlým článkovaným ocasem.
 const SPR_HORNET = reliefSprite(78, 98, [
-  shell(SP([[0, -31], [18, -46], [20, -39], [13, -29], [0, -24]]), '#40c69f', 0, 2, 3),
-  shell(RR(-4, -46, 8, 41, 4), STEEL, 1, 3, 4, { deco: g => louvers(g, 0, -39, 8, 5, 5) }),
-  ...plates([[8, -9], [22, -18], [32, -14], [34, 3], [23, 24], [18, 19], [20, 4], [5, 8]], INK, 0, 3, 4),
-  ...plates([[10, -5], [22, -17], [32, -13], [33, 2], [23, 19], [20, 13], [20, 1], [10, 4]], '#32d29d', 2, 4, 5, {
-    deco: g => stripes(g, PEARL, 5, mir([[18, -8, 33, -2]]))
-  }),
-  ...sides(s => shell(RR(s * 22 - 4, 6, 8, 20, 4), GOLD, 5, 3, 4, {
-    deco: g => louvers(g, s * 22, 17, 8, 2, 4)
-  })),
-  shell(SP([[0, -23], [12, -17], [16, -3], [13, 19], [6, 33], [0, 38]]), '#0e5e6a', 2, 7, 12),
-  ...plates([[2, -18], [11, -15], [14, -3], [10, 18], [5, 10]], '#6beeac', 6, 4, 4),
-  shell(ELL(0, 17, 10, 17), INK, 7, 4, 7, {
-    deco: g => stripes(g, '#67f5c0', 4, mir([[0, 32, 10, 21]]))
-  }),
-  visor(0, 17, 7.7, 11, 10),
-  shell(ELL(0, -2, 8, 8), GOLD, 9, 3, 4)
+  { p: RR(-3, -44, 6, 38, 2.5), c: '#5a5a3c', z: 1, t: 3, r: 3, spec: .25, deco: g => camo(g, 21, 3, '#43442c', 1.5, 2.5), grv: g => segs(g, [[-3, -35, 3, -35], [-3, -27, 3, -27], [-3, -19, 3, -19]]) },
+  { p: RR(-14, -41, 28, 6, 2.5), c: '#626143', z: 3, t: 1, r: 2, lin: true, spec: .25, grv: g => segs(g, mir([[6, -38, 13, -38]])) },
+  { p: RR(-1, -49, 2, 15, 1), c: '#4a4a31', z: 3.5, t: 4, r: .9, spec: .3 },
+  { p: RR(4.6, -48.5, 2, 15, 1), c: '#26261f', z: 6, t: .6, r: .6, spec: .3 },
+  { p: RR(-29, -1, 58, 9, 3), c: '#52523a', z: 3, t: 1.3, r: 2.5, lin: true, spec: .25, grv: g => segs(g, mir([[12, -1, 12, 8], [20, -1, 20, 8]])) },
+  ...sides(s => ({ p: RR(s * 22 - 5, -9, 10, 27, 5), c: '#3d3e34', z: 3.5, t: 4.5, r: 5, spec: .35,
+    deco: g => { g.fillStyle = '#16170f'; g.beginPath(); g.ellipse(s * 22, 15.5, 4.3, 2, 0, 0, TAU); g.fill(); for (const [dx, dy] of [[-2.6, 15.3], [0, 14.7], [2.6, 15.3], [-1.3, 16.5], [1.3, 16.5]]){ circ(g, s * 22 + dx, dy, .8); g.fillStyle = '#b8321f'; g.fill(); } },
+    grv: g => segs(g, [[s * 22 - 5, -2, s * 22 + 5, -2], [s * 22 - 5, 9, s * 22 + 5, 9]]) })),
+  { p: ELL(0, 6, 12.8, 23.5), c: '#6a6844', z: 1, t: 9, r: 11, spec: .3,
+    deco: g => { camo(g, 31, 7, '#47472d', 2.5, 5); camo(g, 33, 4, '#8d865a', 2, 4); stencil(g, '17', 0, -12, 5, 'rgba(235,225,190,.6)'); grime(g, 35, 60, .06, 1); },
+    grv: g => segs(g, [[-12, -3, 12, -3], [-11, 18, 11, 18]].concat(mir([[8.5, -3, 9.8, 14]]))) },
+  ...sides(s => ({ p: ELL(s * 7, -9, 4.6, 9), c: '#58573e', z: 6.5, t: 3.2, r: 4, spec: .3, grv: g => { for (let y = -15; y <= -3; y += 1.6) segs(g, [[s * 7 - 3, y, s * 7 + 3, y]]); } })),
+  ...sides(s => ({ p: RR(s * 9.2 - 1.9, -20, 3.8, 6, 1.9), c: '#2a2923', z: 8, t: 1.4, r: 1.5, spec: .5 })),
+  { p: ELL(0, -2, 4.3, 4.3), c: '#3a3a30', z: 10, t: 2.5, r: 3, spec: .5 },
+  GLASS(0, 11.5, 5.6, 5.4, 8, 2.2), GLASS(0, 21.5, 6, 5.6, 7, 2.2),
+  { p: ELL(0, 29, 3.3, 2.7), c: '#2c2d28', z: 4, t: 2.4, r: 2, spec: .4, deco: g => { g.fillStyle = '#8fe0ff'; circ(g, -1, 28.6, .8); g.fill(); } },
+  { p: RR(-.65, 30, 1.3, 7.5, .6), c: '#1c1d18', z: 3, t: 1, r: .6, spec: .5 },
 ]);
 
-// SWIFT – modrý přepadový stroj s dlouhými srpovitými konci křídel.
-const SPR_SWIFT = reliefSprite(48, 60, [
-  shell(SP([[0, 15], [11, 4], [21, -13], [22, -25], [17, -23], [10, -11], [0, -6]]), '#1b2857', 0, 2, 4),
-  ...plates([[4, 11], [13, 4], [22, -13], [22, -25], [17, -23], [11, -9], [5, -7]], '#208eff', 1.5, 2, 5, {
-    deco: g => stripes(g, '#c4faff', 3, mir([[6, 8, 16, -9, 19, -25]]))
-  }),
-  ...plates([[2, -6], [8, -20], [11, -19], [10, -4], [6, 15]], '#518cd1', 2, 3, 3, {
-    deco: g => { g.fillStyle = '#ff5a14'; g.fillRect(-12, -20, 24, 7); }
-  }),
-  shell(SP([[0, -28], [4, -27], [6, -6], [5, 13], [0, 28]]), PEARL, 2, 5, 5, {
-    deco: g => louvers(g, 0, -25, 10, 4, 4)
-  }),
-  shell(ELL(0, 5, 5, 11), INK, 6, 2, 4),
-  visor(0, 6, 3.5, 8, 8)
-]);
-
-// MANTA – dvojitý oblouk rejnoka s vykrojenými ploutvemi.
-const SPR_MANTA = reliefSprite(72, 48, [
-  shell(SP([[0, 15], [15, 12], [27, 4], [35, -10], [33, -18], [22, -9], [16, -9], [11, -15], [0, -6]]), INK, 0, 2, 4),
-  ...plates([[3, 12], [15, 10], [26, 3], [35, -11], [33, -18], [22, -6], [15, -6], [4, -9]], '#18ddd1', 1, 3, 6, {
-    deco: g => stripes(g, '#f2ffea', 3.5, mir([[4, 11, 18, 6, 26, 0, 34, -11]]))
-  }),
-  ...sides(s => shell(RR(s * 10 - 4, -16, 8, 22, 3), '#315590', 2, 3.5, 4, {
-    deco: g => louvers(g, s * 10, -15, 8, 2, 4)
-  })),
-  shell(SP([[0, -20], [8, -4], [7, 10], [0, 22]]), '#268ccb', 2, 5, 7),
-  visor(0, 5, 4.6, 7, 6)
-]);
-
-// DART – červený šíp se světlým hrotem a rozevřenými klepety.
-const SPR_DART = reliefSprite(32, 44, [
-  shell(SP([[0, -21], [4, -19], [6, -3], [12, -14], [15, -10], [12, 8], [4, 13], [0, 21]]), INK, 0, 2.4, 3),
-  ...plates([[3, 3], [13, -13], [14, -5], [10, 8], [4, 12]], '#ff3920', 1, 3, 3),
-  shell(SP([[0, -16], [4, -5], [4, 9], [0, 21]]), PEARL, 2, 3, 4),
-  visor(0, 1, 4.4, 6, 5)
-]);
-
-// GUNSHIP – těžký konvertoplán se dvěma prstenci kolem rotorů.
-const GUN_ROT = 44;
-const SPR_GUNSHIP = (() => {
-  const parts = [
-    shell(SP([[0, -26], [18, -36], [24, -48], [16, -46], [0, -39]]), GOLD, 0, 2, 4, {
-      deco: g => stripes(g, INK, 4, mir([[12, -46, 16, -31]]))
-    }),
-    shell(SP([[0, -17], [40, -12], [46, -3], [36, 8], [0, 14]]), STEEL, 0, 3, 5),
-    ...plates([[13, -14], [41, -11], [42, 0], [15, 6]], '#ff9621', 2, 3, 4, {
-      deco: g => stripes(g, PEARL, 4, mir([[13, -10, 40, -7]]))
-    }),
-    shell(SP([[0, -44], [8, -38], [15, -12], [18, 19], [9, 36], [0, 42]]), '#233558', 1, 8, 12, {
-      deco: g => louvers(g, 0, -35, 18, 4)
-    }),
-    ...plates([[4, -26], [13, -20], [20, 2], [17, 22], [8, 34], [9, 8]], '#ffc036', 5, 6, 6, {
-      deco: g => stripes(g, INK, 5, mir([[4, -6, 19, -10], [5, 3, 22, -1]]))
-    }),
-    shell(RR(-7, 24, 14, 23, 5), STEEL, 5, 5, 5, { deco: g => louvers(g, 0, 36, 12, 2) }),
-    shell(ELL(0, 12, 11, 20), INK, 8, 3, 7),
-    visor(0, 18, 8, 11, 11, true),
-    visor(0, 3, 6, 3, 11, true)
-  ];
-  for (const s of [-1, 1]){
-    const x = s * GUN_ROT;
-    // Opačný směr vnitřního obrysu nechává volný průhled skrz prstenec.
-    const hoop = withBB(g => {
-      circ(g, x, -4, 25); g.moveTo(x + 20, -4); g.arc(x, -4, 20, 0, TAU, true);
-    }, [x - 25, -29, x + 25, 21]);
-    parts.push(
-      shell(hoop, '#ff9621', 5, 2.5, 2.5, {
-        deco: g => { g.fillStyle = PEARL; g.fillRect(x - 26, -9, 52, 10); }
-      }),
-      shell(RR(x - 7, -27, 14, 45, 6), STEEL, 6, 5, 6, { deco: g => louvers(g, x, -23, 12, 3, 4) }),
-      shell(ELL(x, -4, 10, 11), GOLD, 10, 3, 4),
-      visor(x, 10, 4, 5, 10)
-    );
-  }
-  return reliefSprite(142, 104, parts);
-})();
-
-// BEHEMOTH – vzducholoď, dva slonovinové plováky kolem tmavé páteře.
-const BEH_PROP = 30;
-const SPR_BEHEMOTH = reliefSprite(84, 136, [
-  ...plates([[4, -36], [10, -53], [34, -66], [32, -49], [21, -32]], '#c92c40', 0, 2, 4, {
-    deco: g => stripes(g, GOLD, 4, mir([[21, -62, 18, -35]]))
-  }),
-  shell(RR(-33, -22, 66, 22, 7), STEEL, 1, 4, 4),
-  shell(SP([[0, -64], [14, -52], [23, 12], [15, 50], [0, 64]]), INK, 1, 9, 13, {
-    deco: g => louvers(g, 0, -56, 14, 9, 6)
-  }),
-  ...sides(s => shell(ELL(s * 15, 0, 13, 54), PEARL, 4, 10, 13, {
-    deco: g => {
-      g.fillStyle = '#b61939'; g.fillRect(-28, -35, 56, 11); g.fillRect(-28, 22, 56, 12);
-      g.fillStyle = GOLD; g.fillRect(-28, 35, 56, 4);
-      stripes(g, '#8e6744', 1.5, [[s * 16, -44, s * 16, 44]]);
-      stripes(g, STEEL, 6, [[s * 4, 8, s * 29, -7]]);
-      stripes(g, GOLD, 3, [[s * 4, 4, s * 29, -11]]);
-    },
-    grv: g => { for (let y = -42; y <= 42; y += 14) segs(g, [[-28, y, 28, y]]); }
-  })),
-  ...sides(s => shell(RR(s * BEH_PROP - 5, -24, 10, 34, 5), '#b63744', 9, 5, 5, {
-    deco: g => louvers(g, s * BEH_PROP, -7, 10, 3, 4)
-  })),
-  shell(SP([[0, -20], [8, -5], [11, 34], [5, 57], [0, 61]]), '#45597a', 10, 5, 8, {
-    deco: g => louvers(g, 0, -9, 10, 5)
-  }),
-  ...port(0, 28, 9, 15),
-  visor(0, 52, 5, 7, 13, true)
-], 2.5);
-
-// HIVE – úl s průhledy do pláství a dvěma otevřenými hangáry pro vosy.
-const HIVE_BAY = 38;
-const SPR_HIVE = reliefSprite(100, 86, [
-  shell(RR(-44, -15, 88, 23, 6), STEEL, 0, 3, 4),
-  ...sides(s => shell(RR(s * 12 - 6, -38, 12, 22, 5), INK, 2, 4, 4, {
-    deco: g => louvers(g, s * 12, -36, 10, 3, 4)
-  })),
-  ...sides(s => shell(RR(s * HIVE_BAY - 10, -23, 20, 42, 9), '#ff9b0a', 2, 6, 9, {
-    deco: g => { hazard(g, s * HIVE_BAY - 11, -11, 22, 9, 5); }
-  })),
-  ...sides(s => shell(ELL(s * HIVE_BAY, 11, 7.5, 6), INK, 3, 1, 1, { spec: .1 })),
-  shell(SP([[0, -31], [18, -29], [29, -17], [29, 11], [17, 31], [0, 38]]), INK, 4, 7, 7, {
-    deco: g => {
-      for (let row = -2; row <= 2; row++) for (let col = -2; col <= 2; col++){
-        const x = col * 13 + (row & 1) * 6.5, y = row * 11 - 3;
-        g.beginPath();
-        for (let i = 0; i < 6; i++) g.lineTo(x + 6.4 * Math.sin(i * TAU / 6), y + 6.4 * Math.cos(i * TAU / 6));
-        g.closePath(); g.strokeStyle = '#ffc33c'; g.lineWidth = 3; g.stroke();
-      }
-    }
-  }),
-  ...plates([[0, -31], [21, -31], [30, -16], [27, 10], [15, 32], [0, 38], [0, 25], [20, 14], [27, -10], [17, -24], [0, -24]], GOLD, 10, 3, 5, {
-    deco: g => stripes(g, INK, 4, mir([[3, -33, 14, -18], [11, 16, 20, 32]]))
-  }),
-  ...port(0, -4, 9, 12, PEARL),
-  visor(0, 28, 7, 4, 11, true)
-]);
-
-// TITAN – čtyřmotorový létající křižník s vysokou přídí a stupňovitými křídly.
 const TITAN_ENG = [[-50, -40], [50, -40], [-88, -58], [88, -58]];
 const TITAN_TUR = [[0, 30, 10], [-36, -4, 7], [36, -4, 7], [-108, -44, 6], [108, -44, 6]];
 const SPR_TITAN = (() => {
+  const le = x => 18 + (x - 30) * (-56 / 94), te = x => -22 + (x - 28) * (-33 / 78);
+  const fus = [[0, 94], [9, 86], [19, 58], [24, 12], [23, -56], [15, -86], [0, -92]];
   const parts = [
-    shell(SP([[0, -37], [21, -32], [64, -8], [91, -24], [123, -31], [128, -60],
-      [119, -73], [78, -52], [62, -54], [34, -42], [0, -46]]), STEEL, 0, 3, 5),
-    shell(SP([[0, 49], [44, 26], [72, 12], [74, -1], [116, -19], [125, -36],
-      [108, -45], [72, -43], [18, -26], [0, -21]]), '#106583', 0, 3, 6, {
+    { p: SP([[0, -60], [18, -64], [60, -86], [61, -94], [44, -95], [14, -84], [0, -84]]), c: '#4b566a', z: 0, t: 1.4, r: 5, lin: true, spec: .3,
+      deco: g => { g.fillStyle = '#c9a227'; both(s => { POLY([[s * 57, -87], [s * 61, -94], [s * 57, -94.6], [s * 54, -88.5]])(g); g.fill(); }); grime(g, 51, 120, .06, 1.4); },
+      grv: g => segs(g, mir([[18, -70, 56, -89], [30, -76, 34, -91]])) },
+    { p: SP([[0, 22], [30, 18], [124, -38], [126, -50], [106, -55], [28, -22], [0, -22]]), c: '#56627a', z: 0, t: 2.4, r: 12, lin: true, spec: .3,
       deco: g => {
-        stripes(g, PEARL, 6, mir([[21, 33, 75, 4], [72, -3, 118, -24]]));
-        stripes(g, '#e6581f', 6, mir([[25, 39, 72, 14], [75, 1, 120, -20]]));
+        camo(g, 63, 16, 'rgba(38,46,60,.5)', 8, 16);
+        both(s => { g.save(); g.translate(s * 72, -24); g.rotate(s * -.45); g.fillStyle = '#efece2'; dia(8.5)(g); g.fill(); g.fillStyle = '#b8121b'; dia(6.5)(g); g.fill(); g.fillStyle = '#ffd23a'; circ(g, 0, 0, 2); g.fill(); g.restore(); });
+        for (const [ex, y0] of [[50, -40], [88, -58]]) both(s => streaks(g, 60 + ex + s, 10, s * ex - 6, s * ex + 6, y0, 28, .26, -1));
+        grime(g, 61, 420, .05, 1.6);
       },
-      grv: g => segs(g, mir([[26, 17, 114, -29], [63, -32, 68, 8], [102, -39, 104, -12]]))
-    }),
-    ...plates([[22, -9], [34, -39], [78, -49], [127, -75], [126, -43], [101, -26], [73, -23], [32, 12]], '#37b5ad', 2, 3, 6, {
-      lin: true,
-      deco: g => {
-        stripes(g, PEARL, 6, mir([[55, -29, 90, -39, 117, -56]]));
-        stripes(g, '#f0601c', 9, mir([[111, -73, 124, -35]]));
-        both(s => louvers(g, s * 68, -23, 12, 4));
-      },
-      grv: g => segs(g, mir([[66, -50, 79, -21], [97, -69, 108, -25]]))
-    }),
-    // Vysunutá dvojitá ocasní plocha za nástavbou.
-    shell(SP([[0, -42], [21, -46], [54, -76], [58, -95], [42, -91], [18, -75], [0, -81]]), '#188784', 0, 3, 6, {
-      deco: g => stripes(g, GOLD, 5, mir([[7, -53, 57, -84]]))
-    }),
-    ...plates([[21, -41], [30, -85], [37, -96], [42, -95], [40, -66], [32, -40]], PEARL, 2, 6, 6, {
-      deco: g => { g.fillStyle = '#e0471c'; g.fillRect(-42, -84, 84, 7); }
-    })
+      grv: g => { const L = [[28, -6, 116, -47], [30, 6, 120, -41], [32, -15, 106, -47.5]]; for (let x = 40; x <= 112; x += 12) L.push([x, le(x) - .8, x + 1, te(x) + 1]); segs(g, mir(L)); } },
   ];
-  for (const [x, y] of TITAN_ENG){
-    const inner = Math.abs(x) === 50;
-    parts.push(...nacelle(x, y, inner ? 24 : 20, inner ? 73 : 58, inner ? '#ff7720' : PEARL));
+  for (const [ex, y0, y1] of [[50, -40, 14], [88, -58, -8]]) for (const s of [-1, 1]){
+    const x = s * ex;
+    parts.push(
+      { p: RR(x - 8, y0, 16, y1 - y0, 7), c: '#3c4555', z: 2, t: 6, r: 7, spec: .4, grv: g => segs(g, [[x - 8, y0 + 12, x + 8, y0 + 12], [x - 8, y1 - 14, x + 8, y1 - 14]]) },
+      { p: ELL(x, y1 - 3, 6.4, 3.4), c: '#8d96a5', z: 5, t: 2.5, r: 1.5, spec: .6 },
+      { p: ELL(x, y1 - 3, 5, 2.5), c: '#07090c', z: 2.5, t: .5, r: .5, spec: .1 },
+      { p: ELL(x, y0 + 3, 5.4, 2.8), c: '#4a4b52', z: 5, t: 2.4, r: 1.6, spec: .8, shin: 40 },
+      { p: ELL(x, y0 + 3, 3.2, 1.6), c: '#120c08', z: 3, t: .4, r: .4, spec: .1 });
   }
   parts.push(
-    shell(SP([[0, -91], [13, -85], [22, -48], [31, -8], [26, 44], [17, 72], [0, 90]]), STEEL, 2, 9, 15, {
-      deco: g => { louvers(g, 0, -80, 27, 7, 6); louvers(g, 0, 4, 43, 9, 5); }
-    }),
-    ...plates([[8, -68], [19, -58], [29, -23], [28, 4], [20, 33], [14, 28], [16, -24]], '#50cbc0', 6, 7, 7, {
-      deco: g => stripes(g, PEARL, 4, mir([[13, -64, 24, -23, 22, 10]])),
-      grv: g => segs(g, mir([[9, -35, 29, -38], [15, -12, 31, -14]]))
-    }),
-    shell(SP([[0, -50], [11, -32], [14, -2], [0, 22]]), '#fbe2a5', 9, 6, 10, {
-      deco: g => { louvers(g, 0, -30, 12, 4); stripes(g, '#de4510', 5, mir([[0, 6, 15, -6]])); }
-    }),
-    ...plates([[16, 5], [28, 9], [25, 52], [16, 76], [10, 58]], '#18a9a8', 7, 8, 8, {
-      deco: g => stripes(g, GOLD, 6, mir([[10, 43, 30, 31]]))
-    }),
-    shell(SP([[0, 38], [14, 48], [18, 68], [11, 85], [0, 94]]), PEARL, 8, 7, 9, {
-      deco: g => stripes(g, '#ed5514', 6, mir([[0, 88, 16, 74]]))
-    }),
-    shell(ELL(0, 60, 14, 18), INK, 14, 3, 5),
-    visor(0, 62, 11, 12, 17),
-    shell(RR(-1.3, 48, 2.6, 28, 1), STEEL, 21, 2, 1.3)
-  );
-  for (const [x, y, r] of TITAN_TUR) parts.push(...port(x, y, r + 2, x ? 6 : 14));
+    { p: SP(fus), c: '#5b6880', z: 1, t: 12, r: 20, spec: .35,
+      deco: g => { camo(g, 83, 6, 'rgba(38,46,60,.45)', 6, 12); hazard(g, -30, 44, 60, 7, 3.5); stencil(g, 'XB-26', 0, -30, 8, 'rgba(235,235,225,.65)'); grime(g, 81, 160, .06, 1.3); },
+      grv: g => { const L = [[0, -88, 0, 40]]; for (const y of [-72, -56, -36, -12, 12, 32]) L.push([-23, y, 23, y]); segs(g, L.concat(mir([[12, -80, 16, 40]]))); } },
+    { p: SP([[0, 88], [6.5, 82], [8.5, 72], [7, 64], [0, 62]]), c: '#10294a', z: 9, t: 3, r: 5, spec: .95, shin: 70,
+      deco: g => { const gr = g.createLinearGradient(-8, 62, 8, 88); gr.addColorStop(0, 'rgba(165,228,255,.8)'); gr.addColorStop(.5, 'rgba(40,110,170,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(-9, 60, 18, 30); g.strokeStyle = 'rgba(20,22,28,.9)'; g.lineWidth = .8; segs(g, [[-8, 70, 8, 70], [-8, 78, 8, 78], [0, 62, 0, 88]]); } });
+  for (const [tx, ty, r] of TITAN_TUR){
+    const zt = tx === 0 ? 12 : 2.2;
+    for (const k of [-1, 1]) parts.push({ p: RR(tx + k * r * .45 - .8, ty, 1.6, r + 7, .8), c: '#1a1d24', z: zt + 1, t: 1.4, r: .8, spec: .6 });
+    parts.push({ p: ELL(tx, ty, r + 2, r + 2), c: '#2c323d', z: zt, t: 1.6, r: 1.5, spec: .4 },
+      { p: ELL(tx, ty, r, r), c: '#6f7a8c', z: zt + 1, t: r * .7, r, spec: .6, shin: 40, deco: g => { g.fillStyle = '#c21818'; circ(g, tx, ty + r * .35, r * .28); g.fill(); } });
+  }
   return reliefSprite(262, 200, parts, 2.5);
 })();
 
-// RAVEN – čtyři páry překrytých letek a sehnutý světlý zobák.
+// ---------- SWIFT: stíhačka se šípovými křídly – přilétá zezadu (nos dolů) ----------
+const SPR_SWIFT = reliefSprite(48, 60, [
+  { p: SP([[0, 9], [6, 7], [20.5, -12], [21, -16.5], [16.5, -16.5], [5.5, -6], [0, -6]]), c: '#6d8197', z: 0, t: 1.1, r: 3.5, lin: true, spec: .35,
+    deco: g => {
+      camo(g, 41, 6, '#56697f', 2, 4.5);
+      both(s => { POLY([[s * 16.5, -14.4], [s * 20.9, -14.4], [s * 21, -16.5], [s * 16.5, -16.5]])(g); g.fillStyle = '#c8322a'; g.fill(); });
+      both(s => { g.save(); g.translate(s * 11.5, -4.5); g.fillStyle = '#e9e4d0'; dia(2.6)(g); g.fill(); g.fillStyle = '#1d2a44'; dia(1.6)(g); g.fill(); g.restore(); });
+      grime(g, 43, 40, .06, .8);
+    },
+    grv: g => segs(g, mir([[6, 3, 18, -12.5], [9, -2.5, 9.5, -8.5], [14, -7.5, 18.5, -14]])) },
+  { p: SP([[0, -16], [4.5, -17], [12, -24.5], [12.5, -27.5], [8.5, -27.5], [3.5, -24], [0, -24]]), c: '#647790', z: .2, t: .9, r: 2, lin: true, spec: .35, deco: g => camo(g, 45, 3, '#4e6078', 1.5, 3), grv: g => segs(g, mir([[4.5, -20.5, 11, -25.5]])) },
+  { p: SP([[0, 28], [1.6, 25], [3.2, 17], [4.4, 6], [4.8, -8], [4.4, -22], [3.3, -27.5], [0, -27.5]]), c: '#7a8ea4', z: .6, t: 3.8, r: 4, spec: .35,
+    deco: g => { camo(g, 47, 4, '#5a6d84', 1.5, 3); g.fillStyle = '#3d4552'; POLY([[0, 28.5], [1.7, 25], [-1.7, 25]])(g); g.fill(); g.fillStyle = '#c8322a'; g.fillRect(-4.8, -2, 9.6, 1.6); },
+    grv: g => segs(g, [[-4.4, 4, 4.4, 4], [-4.8, -10, 4.8, -10], [-3.4, 20, 3.4, 20]]) },
+  ...sides(s => ({ p: RR(s * 5.2 - 1.6, 1, 3.2, 9, 1.4), c: '#54637a', z: 1.5, t: 2.4, r: 1.4, spec: .4, deco: g => { g.fillStyle = '#0c0f14'; g.fillRect(s * 5.2 - 1.3, 8.8, 2.6, 1.4); } })),
+  { p: POLY([[-.9, -9], [.9, -9], [1, -27], [-1, -27]]), c: '#58697f', z: 3, t: 4, r: .9, spec: .35 },
+  { p: ELL(0, -28, 2.6, 1.7), c: '#55565e', z: 1, t: 1.6, r: 1, spec: .8, shin: 40 },
+  GLASS(0, 14, 2.1, 5, 3.8, 1.6),
+]);
+
+// ---------- GUNSHIP: konvertoplán se dvěma rotory (nos dolů) ----------
+const GUN_ROT = 44;
+const SPR_GUNSHIP = reliefSprite(116, 104, [
+  { p: RR(-19, -47, 38, 6, 2.5), c: '#9b875e', z: 1, t: 1, r: 2, lin: true, spec: .3, deco: g => camo(g, 71, 3, '#7a6844', 2, 4), grv: g => segs(g, [[-15, -44, 15, -44]]) },
+  ...sides(s => ({ p: RR(s * 19 - 1.4, -51, 2.8, 13, 1.2), c: '#857250', z: 2, t: 4.5, r: 1.2, spec: .35 })),
+  { p: SP([[0, 40], [4.5, 37], [8, 28], [9, 14], [9, -18], [6.5, -34], [3.5, -46], [0, -47]]), c: '#a8936a', z: 1, t: 8, r: 7.5, spec: .3,
+    deco: g => { camo(g, 73, 7, '#80704b', 3, 6); camo(g, 75, 4, '#c2ad80', 2, 4); stencil(g, '42', 0, -24, 6, 'rgba(40,30,20,.6)'); hazard(g, -6, -41, 12, 3, 2); grime(g, 77, 90, .06, 1); },
+    grv: g => segs(g, [[-9, 8, 9, 8], [-9, -12, 9, -12], [-7, -30, 7, -30], [0, -46, 0, -14]].concat(mir([[6, 10, 6, 26]]))) },
+  ...sides(s => ({ p: ELL(s * 9.5, 4, 3.8, 11), c: '#94805a', z: 1.5, t: 4, r: 3.5, spec: .3 })),
+  { p: RR(-47, -9, 94, 11, 3), c: '#a38e64', z: 8.5, t: 1.4, r: 2.5, lin: true, spec: .3,
+    deco: g => { camo(g, 79, 6, '#7d6c47', 2.5, 5); both(s => roundel(g, s * 28, -3.5, 3, '#e05a1a', '#2a1d0c')); },
+    grv: g => segs(g, mir([[12, -9, 12, 2], [36, -9, 36, 2], [12, -5.5, 36, -5.5]])) },
+  ...sides(s => ({ p: RR(s * GUN_ROT - 5.5, -19, 11, 30, 5), c: '#8d7a55', z: 9, t: 5, r: 5, spec: .35,
+    deco: g => { g.fillStyle = '#20180e'; g.fillRect(s * GUN_ROT - 3, -19, 6, 2.4); hazard(g, s * GUN_ROT - 5.5, 7, 11, 2.5, 2); },
+    grv: g => segs(g, [[s * GUN_ROT - 5.5, -8, s * GUN_ROT + 5.5, -8], [s * GUN_ROT - 5.5, 2, s * GUN_ROT + 5.5, 2]]) })),
+  GLASS(0, 31, 5, 4.6, 7.5, 2.2), GLASS(0, 22.5, 6, 4, 8, 2),
+  { p: ELL(0, 40.5, 3.4, 2.8), c: '#3a3328', z: 4, t: 2.4, r: 2, spec: .5 },
+  { p: RR(-.7, 41, 1.4, 8, .6), c: '#1c1a16', z: 3, t: 1, r: .6, spec: .5 },
+]);
+
+// ---------- MANTA: bezocasé křídlo, přelétá napříč a sype za sebou miny (2. kolo) ----------
+const SPR_MANTA = reliefSprite(72, 48, [
+  { p: SP([[0, 20], [10, 14], [34, -4], [35, -9], [26, -12], [12, -8], [6, -16], [0, -14]]), c: '#4d4a6a', z: 0, t: 1.4, r: 5, lin: true, spec: .35,
+    deco: g => { camo(g, 91, 7, '#3a3754', 2.5, 5); both(s => { POLY([[s * 30, -5], [s * 35, -9], [s * 34, -4], [s * 31, -2]])(g); g.fillStyle = '#c8322a'; g.fill(); });
+      both(s => { g.save(); g.translate(s * 21, -1); g.fillStyle = '#e9e4d0'; dia(2.8)(g); g.fill(); g.fillStyle = '#7a1a2a'; dia(1.7)(g); g.fill(); g.restore(); }); grime(g, 93, 50, .06, .9); },
+    grv: g => segs(g, mir([[8, 10, 30, -5], [14, 2, 14, -8], [24, -3, 24, -10]])) },
+  ...sides(s => ({ p: RR(s * 10 - 2.6, -15, 5.2, 10, 2.5), c: '#36344a', z: 1.2, t: 2.6, r: 2.2, spec: .45, deco: g => { g.fillStyle = '#0c0c12'; g.fillRect(s * 10 - 2, -15, 4, 1.5); } })),
+  { p: SP([[0, 22], [3.5, 18], [6, 6], [6, -12], [3.5, -17], [0, -17]]), c: '#5d5a7c', z: .6, t: 4, r: 4, spec: .35,
+    deco: g => { camo(g, 95, 3, '#47456a', 1.5, 3); g.fillStyle = '#c8322a'; g.fillRect(-6, -6, 12, 1.4); },
+    grv: g => segs(g, [[-6, 0, 6, 0], [-5.5, -10, 5.5, -10]]) },
+  GLASS(0, 11, 2.4, 5, 4.2, 1.6, true),
+]);
+
+// ---------- DART: útočný dron – zaměří hráče a vrhne se na něj (2. kolo) ----------
+const SPR_DART = reliefSprite(32, 44, [
+  { p: SP([[0, 4], [4, 4], [13, -10], [13, -14.5], [9, -14.5], [3, -8], [0, -8]]), c: '#3d4048', z: 0, t: 1, r: 2.5, lin: true, spec: .35,
+    deco: g => { camo(g, 101, 3, '#2c2e34', 1.5, 3); both(s => { g.fillStyle = '#ff8a1a'; g.fillRect(s * 11 - .8, -14.5, 1.6, 4); }); },
+    grv: g => segs(g, mir([[4, 1, 12, -12]])) },
+  { p: SP([[0, 16], [3, 14], [7.5, 8], [7, 5.5], [2.5, 8], [0, 8]]), c: '#363940', z: .3, t: .8, r: 1.5, lin: true, spec: .35 },
+  { p: SP([[0, 21], [1.8, 17], [3.4, 6], [3.6, -14], [2.6, -19], [0, -19]]), c: '#4a4e58', z: .6, t: 3.4, r: 3.4, spec: .4,
+    deco: g => { g.fillStyle = '#ff8a1a'; g.fillRect(-3.6, -4, 7.2, 1.2); g.fillStyle = '#1a1a1e'; POLY([[0, 21.5], [1.8, 17], [-1.8, 17]])(g); g.fill(); },
+    grv: g => segs(g, [[-3.4, 1, 3.4, 1], [-3.6, -10, 3.6, -10]]) },
+  { p: ELL(0, -19.5, 2.2, 1.4), c: '#55565e', z: 1, t: 1.5, r: 1, spec: .8, shin: 40 },
+  GLASS(0, 9, 1.8, 3.8, 3.6, 1.4),
+]);
+
+// ---------- BEHEMOTH: obrněná vzducholoď (3. kolo) ----------
+const BEH_PROP = 30;
+const SPR_BEHEMOTH = reliefSprite(84, 136, [
+  ...sides(s => ({ p: POLY([[s * 7, -44], [s * 31, -58], [s * 32, -66], [s * 9, -61]]), c: '#6a6c73', z: .5, t: 1.2, r: 2.5, lin: true, spec: .3,
+    deco: g => { g.fillStyle = '#b8221e'; POLY([[s * 26, -55], [s * 31, -58], [s * 32, -66], [s * 27, -63.5]])(g); g.fill(); } })),
+  ...sides(s => ({ p: RR(s * 17 - 9, -12, 18, 5, 2), c: '#55575e', z: 4, t: 1, r: 1.5, lin: true, spec: .3 })),
+  { p: ELL(0, 0, 25, 62), c: '#80838b', z: 1, t: 14, r: 22, spec: .35,
+    deco: g => { camo(g, 111, 8, 'rgba(60,62,70,.5)', 5, 11); g.fillStyle = '#9c1c1a'; g.fillRect(-26, 30, 52, 6); g.fillRect(-26, -42, 52, 4);
+      stencil(g, 'LZ-9', 0, -20, 8, 'rgba(235,232,220,.6)'); grime(g, 113, 200, .06, 1.3); },
+    grv: g => { const L = []; for (let y = -48; y <= 48; y += 12) L.push([-25, y, 25, y]); segs(g, L.concat(mir([[12, -56, 12, 56]]))); } },
+  ...sides(s => ({ p: RR(s * BEH_PROP - 4.5, -16, 9, 20, 4.5), c: '#4d4f56', z: 6, t: 4, r: 4, spec: .45, grv: g => segs(g, [[s * BEH_PROP - 4.5, -6, s * BEH_PROP + 4.5, -6]]) })),
+  { p: RR(-7.5, 2, 15, 32, 6), c: '#3e4048', z: 14, t: 3, r: 3, spec: .45,
+    deco: g => { g.fillStyle = '#f0b040'; for (let y = 8; y <= 24; y += 5) both(s => g.fillRect(s * 4.5 - 1, y, 2, 2.4)); } },
+  { p: ELL(0, 28, 5, 5), c: '#2c2f36', z: 17, t: 2, r: 2, spec: .6, shin: 40, deco: g => { g.fillStyle = '#c21818'; circ(g, 0, 30, 1.6); g.fill(); } },
+  { p: ELL(0, 58, 6, 3.5), c: '#5c5f66', z: 4, t: 3, r: 2, spec: .6, shin: 40 },
+], 2.5);
+
+// ---------- HIVE: nosič roje – vypouští vosy, po zničení se rozpadne (3. kolo) ----------
+const HIVE_BAY = 38;
+const SPR_HIVE = reliefSprite(100, 86, [
+  { p: RR(-40, -6, 80, 8, 3), c: '#857030', z: 2, t: 1.4, r: 2.5, lin: true, spec: .3, grv: g => segs(g, mir([[20, -6, 20, 2]])) },
+  ...sides(s => ({ p: RR(s * HIVE_BAY - 8, -18, 16, 32, 6), c: '#6d5c25', z: 4, t: 5, r: 5, spec: .35,
+    deco: g => { g.fillStyle = '#120e08'; g.beginPath(); g.ellipse(s * HIVE_BAY, 11, 5, 2.4, 0, 0, TAU); g.fill(); hazard(g, s * HIVE_BAY - 8, -14, 16, 3, 2); },
+    grv: g => segs(g, [[s * HIVE_BAY - 8, -4, s * HIVE_BAY + 8, -4]]) })),
+  ...sides(s => ({ p: ELL(s * 12, -33, 6, 4), c: '#3a3428', z: 2, t: 3, r: 2.5, spec: .5 })),
+  { p: SP([[0, 36], [16, 30], [28, 14], [30, -12], [21, -31], [0, -36]]), c: '#b0902e', z: 1, t: 9, r: 10, spec: .3,
+    deco: g => { g.fillStyle = 'rgba(34,28,16,.88)'; for (const y of [-24, -8, 8]) g.fillRect(-32, y, 64, 5); stencil(g, 'H-3', 0, 20, 6, 'rgba(40,30,16,.7)'); grime(g, 121, 140, .06, 1.1); },
+    grv: g => { const L = []; for (const y of [-16, 0, 16]) L.push([-30, y, 30, y]); segs(g, L.concat(mir([[14, -30, 20, 28]]))); } },
+  { p: ELL(0, -4, 9, 9), c: '#5a4a1c', z: 10, t: 3, r: 4, spec: .5, grv: g => segs(g, [[-9, -4, 9, -4], [0, -13, 0, 5]]) },
+  GLASS(0, 27, 7, 4, 10, 2, true),
+]);
+
+// ---------- RAVEN: létající křídlo, těžký bombardér (nos dolů) ----------
 const RAVEN_TUR = [[-50, -8], [50, -8], [-76, -14], [76, -14]];
 const SPR_RAVEN = (() => {
+  const wing = [[0, 44], [26, 26], [97, -10], [98, -16], [66, -30], [47, -18], [27, -32], [0, -21]];
   const parts = [
-    shell(SP([[0, 37], [24, 28], [54, 6], [74, 3], [99, -13], [96, -22],
-      [76, -28], [50, -21], [31, -14], [0, -24]]), '#251c45', 0, 3, 6, {
-      deco: g => stripes(g, '#f13657', 5, mir([[15, 30, 53, 3, 76, 0, 99, -15]]))
-    })
+    { p: SP(wing), c: '#3e3b4d', z: 0, t: 4, r: 16, spec: .45, shin: 30,
+      deco: g => {
+        camo(g, 91, 10, 'rgba(25,22,36,.5)', 6, 14);
+        both(s => { g.fillStyle = 'rgba(190,40,60,.85)'; POLY([[s * 90, -8.5], [s * 96.5, -11], [s * 96.5, -13], [s * 89, -10.5]])(g); g.fill(); });
+        stencil(g, 'RV-9', 0, -10, 7, 'rgba(200,200,215,.35)'); grime(g, 93, 300, .05, 1.4);
+      },
+      grv: g => segs(g, mir([[0, 30, 22, 17], [22, 17, 80, -10], [32, 9, 32, -18], [56, -3, 56, -16], [14, -4, 40, -6]])) },
+    { p: SP([[0, 40], [9, 31], [16, 12], [16, -8], [9, -18], [0, -19]]), c: '#45425a', z: 2, t: 6, r: 10, spec: .45, shin: 30, grv: g => segs(g, [[-14, 0, 14, 0], [-12, -12, 12, -12]]) },
+    ...sides(s => ({ p: ELL(s * 27, 0, 7, 17), c: '#403d52', z: 2, t: 5, r: 6, spec: .45, shin: 30,
+      deco: g => { g.fillStyle = '#0b0a10'; g.beginPath(); g.ellipse(s * 27, 13, 5, 2.2, 0, 0, TAU); g.fill(); } })),
+    ...sides(s => ({ p: RR(s * 27 - 5, -27, 10, 9, 2), c: '#1f1d28', z: .5, t: 1, r: 1, spec: .6, deco: g => { g.fillStyle = 'rgba(255,120,60,.35)'; g.fillRect(s * 27 - 4, -26, 8, 2); } })),
+    { p: RR(-8, 8, 16, 18, 2), c: '#34313f', z: 6.5, t: .6, r: 1, lin: true, spec: .3, grv: g => segs(g, [[0, 8, 0, 26], [-8, 17, 8, 17]]) },
+    GLASS(-4, 31, 2.6, 2.6, 7.5, 1.4), GLASS(4, 31, 2.6, 2.6, 7.5, 1.4),
   ];
-  for (let i = 0; i < 4; i++){
-    const x = 81 - i * 18, y = -40 + i * 4;
-    parts.push(...plates([[x - 12, y + 34], [x + 14, y], [x + 16, y + 16], [x + 8, y + 32], [x - 14, y + 42]],
-      i % 2 ? '#654baa' : '#9d78df', 1 + i * .6, 3, 5, {
-        deco: g => stripes(g, '#baaeff', 3, mir([[x - 8, y + 30, x + 17, y + 8]]))
-      }));
+  for (const [tx, ty] of RAVEN_TUR){
+    parts.push({ p: ELL(tx, ty, 7, 7), c: '#2a2833', z: 3.5, t: 1.4, r: 1.3, spec: .4 },
+      { p: ELL(tx, ty, 5, 5), c: '#6c6880', z: 4.5, t: 3.5, r: 5, spec: .6, shin: 40, deco: g => { g.fillStyle = '#c21838'; circ(g, tx, ty + 1.6, 1.6); g.fill(); } });
+    for (const k of [-1, 1]) parts.push({ p: RR(tx + k * 2.2 - .7, ty, 1.4, 9, .6), c: '#16151c', z: 5.5, t: 1, r: .6, spec: .6 });
   }
-  parts.push(
-    ...plates([[4, 10], [34, -10], [87, -26], [97, -14], [53, -4], [18, 24]], '#544284', 4, 3, 7, {
-      deco: g => stripes(g, GOLD, 2.7, mir([[0, 19, 40, -7, 98, -20]]))
-    }),
-    ...nacelle(-27, -27, 17, 48, '#ab88eb'), ...nacelle(27, -27, 17, 48, '#ab88eb'),
-    shell(SP([[0, -36], [16, -17], [20, 4], [13, 30], [0, 43]]), '#322958', 4, 7, 15, {
-      deco: g => louvers(g, 0, -22, 17, 4)
-    }),
-    ...plates([[1, 11], [17, -6], [15, 16], [4, 25]], '#ffc647', 9, 4, 6),
-    ...sides(s => visor(s * 8, 12, 5, 6, 13)),
-    shell(SP([[0, 5], [7, 20], [5, 32], [0, 43]]), PEARL, 10, 5, 7)
-  );
-  for (const [x, y] of RAVEN_TUR) parts.push(...port(x, y, 7, 7, '#c5c6eb'));
   return reliefSprite(206, 92, parts, 2.5);
 })();
 
-// AKAGANE – létající pevnost s vějířovými křídly a maskou pod jádrem.
+// ---------- BOSS: létající pevnost „AKAGANE“ (nos dolů) ----------
 const GLOW_V = radial(64, [[0, 'rgba(255,230,255,1)'], [.3, 'rgba(190,80,255,.65)'], [1, 'rgba(0,0,0,0)']]);
 const BOSS_ENG = [[-40, -112], [0, -112], [40, -112]];
 const BOSS_POD_X = 128, BOSS_POD_Y = 6;
-const LACQUER = '#c01b3e', RUBY = '#f0393c';
 const SPR_BOSS = (() => {
+  const hull = [[0, -104], [36, -100], [66, -78], [90, -40], [98, 4], [88, 44], [62, 76], [40, 100], [0, 112]];
+  const plateP = [[0, -86], [30, -82], [54, -62], [72, -30], [78, 4], [70, 36], [48, 62], [0, 70]];
   const parts = [
-    // Nosníky bočních modulů zůstanou vidět i po jejich zničení.
-    shell(RR(-119, -8, 238, 29, 6), STEEL, 0, 5, 6, {
-      deco: g => both(s => {
-        louvers(g, s * 107, -6, 21, 4, 6);
-        hazard(g, s * 107 - 11, 0, 22, 10, 5);
-      })
-    }),
-    shell(SP([[0, -91], [43, -96], [70, -74], [91, -28], [99, 11], [88, 52],
-      [56, 70], [0, 89]]), '#262641', 1, 9, 14, {
-      deco: g => both(s => {
-        louvers(g, s * 65, -38, 42, 13, 6);
-        stripes(g, GOLD, 3, [[s * 86, -38, s * 94, 21, s * 82, 50]]);
-      }),
-      grv: g => segs(g, mir([[30, -85, 78, 10, 67, 55], [63, -61, 93, -20]]))
-    })
+    { p: SP([[0, -60], [70, -82], [150, -116], [156, -104], [120, -70], [60, -40], [0, -34]]), c: '#30353f', z: 0, t: 3, r: 8, lin: true, spec: .35,
+      deco: g => { g.fillStyle = '#8e0e16'; both(s => { POLY([[s * 72, -82], [s * 150, -116], [s * 152, -111], [s * 76, -76.5]])(g); g.fill(); }); grime(g, 91, 220, .06, 1.5); },
+      grv: g => segs(g, mir([[60, -70, 128, -98], [40, -52, 118, -75], [90, -79, 92, -57], [120, -92, 121, -71]])) },
+    ...sides(s => ({ p: POLY([[s * 80, -10], [s * 118, -4], [s * 118, 16], [s * 80, 22]]), c: '#454b58', z: 2, t: 5, r: 4, spec: .4,
+      deco: g => hazard(g, s > 0 ? 100 : -118, -6.5, 18, 3.5, 2.5), grv: g => segs(g, [[s * 80, 6, s * 118, 6]]) })),
+    { p: SP(hull), c: '#3a3f4b', z: 3, t: 9, r: 18, spec: .35, deco: g => grime(g, 101, 420, .06, 1.6), grv: g => segs(g, mir([[36, -100, 42, 98], [66, -78, 76, 60], [86, 44, 52, 70]])) },
+    ...sides(s => ({ p: POLY([[s * 74, -30], [s * 90, -40], [s * 98, 4], [s * 88, 44], [s * 72, 36], [s * 79, 4]]), c: '#8a0f17', z: 9, t: 3.5, r: 3.5, spec: .4,
+      grv: g => segs(g, [[s * 78, -8, s * 96, -12], [s * 78, 16, s * 94, 22]]) })),
+    { p: SP(plateP), c: '#575e6d', z: 11, t: 3.5, r: 5, spec: .4,
+      deco: g => { stencil(g, 'AKAGANE', 0, -46, 8, 'rgba(201,162,39,.9)'); grime(g, 111, 260, .05, 1.4); g.strokeStyle = '#c9a227'; g.lineWidth = 1.4; symPath(g, plateP); g.stroke(); },
+      grv: g => segs(g, [[-62, -60, 62, -60], [-72, -34, 72, -34], [-70, 44, 70, 44]].concat(mir([[18, -84, 28, -34], [46, -34, 60, 40]]))) },
   ];
-  // Každé pero má vlastní zkosení, pod ním je tmavá spára.
-  for (let i = 0; i < 3; i++){
-    const x = 157 - i * 6, y = -117 + i * 26;
-    parts.push(...plates([[46, -82 + i * 23], [81, y + 28], [x - 11, y], [x, y + 1],
-      [x - 13, y + 20], [92, y + 45], [64, y + 52]], i === 1 ? LACQUER : '#494569', 1 + i * 2, 4, 6, {
-      lin: true,
-      deco: g => {
-        stripes(g, i === 1 ? GOLD : PEARL, 4, mir([[72, y + 37, x, y + 2]]));
-        stripes(g, INK, 5, mir([[x - 37, y + 8, x - 25, y + 31]]));
-      },
-      grv: g => segs(g, mir([[89, y + 41, x - 8, y + 14], [105, y + 16, 113, y + 35]]))
-    }));
-  }
-  for (const [x, y] of BOSS_ENG) parts.push(...nacelle(x, y, 34, 79, x ? LACQUER : '#7b8294'));
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) parts.push({ p: RR(s > 0 ? 34 : -56, -74 + i * 8, 22, 3.4, 1), c: '#121318', z: 12.5, t: .3, r: .4, spec: .1 });
   parts.push(
-    // Hřbet a dvě řady větracích otvorů mezi motory.
-    shell(SP([[0, -98], [15, -90], [23, -61], [18, -35], [0, -22]]), '#302b47', 11, 4, 6, {
-      deco: g => louvers(g, 0, -81, 26, 6, 7)
-    }),
-    ...plates([[5, -31], [20, -74], [42, -63], [64, -82], [68, -57], [43, -20], [22, -13]], LACQUER, 12, 4, 7, {
-      deco: g => {
-        stripes(g, GOLD, 4, mir([[12, -32, 24, -61, 41, -52, 65, -76]]));
-        both(s => louvers(g, s * 33, -47, 21, 3, 6));
-      }
-    }),
-    // Vysoké rohy rámují křídla, krátké pláty překrývají klouby.
-    ...plates([[51, -5], [49, -30], [73, -60], [90, -107], [99, -114], [97, -68],
-      [84, -27], [70, -10]], PEARL, 11, 8, 10, {
-      deco: g => {
-        stripes(g, '#e8a13f', 6, mir([[56, -10, 83, -55, 97, -105]]));
-        stripes(g, INK, 6, mir([[62, -53, 98, -41]]));
-      }
-    }),
-    ...plates([[48, -9], [80, -39], [90, -24], [82, 4], [91, 39], [68, 61],
-      [51, 41], [63, 24]], RUBY, 10, 7, 9, {
-      deco: g => {
-        stripes(g, GOLD, 4, mir([[50, -4, 83, -28, 79, -15], [59, 43, 82, 30, 83, 9]]));
-        both(s => louvers(g, s * 72, 0, 14, 4));
-      },
-      grv: g => segs(g, mir([[60, -18, 87, -12], [58, 35, 91, 20]]))
-    }),
-    ...plates([[34, 27], [66, 14], [75, 43], [71, 64], [51, 91], [50, 67]], '#353654', 11, 5, 8, {
-      deco: g => stripes(g, GOLD, 3, mir([[69, 32, 67, 58, 51, 80]]))
-    }),
-    // Dvojice válcových krytů ústí u bodů (±34, 100).
-    ...sides(s => shell(RR(s * 34 - 11, 36, 22, 67, 8), '#8793b1', 11, 9, 11, {
-      deco: g => {
-        louvers(g, s * 34, 82, 22, 2, 6);
-        g.fillStyle = INK; g.fillRect(s * 34 - 12, 95, 24, 10);
-        g.fillStyle = GOLD; g.fillRect(s * 34 - 12, 92, 24, 3);
-      }
-    })),
-    ...plates([[21, 40], [52, 28], [60, 53], [44, 80], [25, 74]], LACQUER, 18, 5, 8, {
-      deco: g => stripes(g, GOLD, 4, mir([[25, 68, 44, 73, 60, 48]]))
-    }),
-    ...plates([[45, 54], [72, 38], [65, 78], [47, 108], [51, 75]], PEARL, 18, 7, 8, {
-      deco: g => stripes(g, '#f3a229', 4, mir([[48, 68, 70, 53]]))
-    }),
-    // Maska pod hlavním ložiskem, lícnice a šikmé průzory.
-    shell(SP([[0, 31], [38, 48], [24, 71], [16, 92], [0, 112]]), INK, 16, 6, 11, {
-      deco: g => louvers(g, 0, 76, 33, 5, 6)
-    }),
-    ...plates([[1, 63], [38, 45], [30, 63], [13, 72]], '#ffb522', 21, 3, 5, {
-      deco: g => stripes(g, PEARL, 4, mir([[10, 65, 31, 54]]))
-    }),
-    ...plates([[0, 45], [43, 31], [34, 48], [10, 63], [0, 63]], RUBY, 22, 5, 5),
-    shell(SP([[0, 46], [11, 61], [8, 83], [0, 109]]), LACQUER, 22, 7, 8, {
-      deco: g => stripes(g, GOLD, 4, [[0, 57, 0, 97]])
-    }),
-    // Vnější pancéřování jádra.
-    shell(ELL(0, 12, 50, 50), '#201e36', 18, 6, 6),
-    shell(ELL(0, 12, 46, 46), '#737c9d', 23, 4, 4, {
-      deco: g => {
-        g.save(); g.translate(0, 12);
-        for (let i = 0; i < 16; i++){
-          g.rotate(TAU / 16);
-          g.fillStyle = INK; g.fillRect(-3, -46, 6, 11);
-          g.fillStyle = GOLD; g.fillRect(-2, -44, 4, 5);
-        }
-        g.restore();
-      }
-    }),
-    shell(ELL(0, 12, 38, 38), '#0b1021', 19, 3, 4, { spec: .1 }),
-    shell(ELL(0, 12, 23, 23), GOLD, 22, 3, 3),
-    shell(ELL(0, 12, 19, 19), INK, 20, 1, 1),
-    ...plates([[4, -26], [18, -34], [46, -29], [58, -43], [54, -13], [39, 3], [30, -10]], LACQUER, 25, 5, 7, {
-      deco: g => stripes(g, GOLD, 4, mir([[19, -31, 40, -9, 58, -30]]))
-    }),
-    shell(SP([[0, -62], [12, -32], [0, -15]]), GOLD, 25, 6, 9),
-    shell(POLY([[0, -50], [6, -33], [0, -24], [-6, -33]]), RUBY, 31, 4, 5)
-  );
+    { p: ELL(0, 12, 35, 35), c: '#1c1e24', z: 14, t: 4, r: 6, spec: .5 },
+    { p: ELL(0, 12, 31, 31), c: '#6b7385', z: 16, t: 2.5, r: 4, spec: .6, shin: 35, grv: g => { const L = []; for (let i = 0; i < 12; i++){ const a = i * TAU / 12; L.push([Math.cos(a) * 23, 12 + Math.sin(a) * 23, Math.cos(a) * 31, 12 + Math.sin(a) * 31]); } segs(g, L); } },
+    { p: ELL(0, 12, 22, 22), c: '#07080b', z: 13, t: .5, r: 1, spec: .1 });
+  for (let i = 0; i < 8; i++){ const a = i * TAU / 8 + TAU / 16; parts.push({ p: ELL(Math.cos(a) * 27, 12 + Math.sin(a) * 27, 2, 2), c: '#d9b545', z: 18, t: 1.2, r: 2, spec: .8, shin: 40 }); }
+  for (const s of [-1, 1]){
+    const x = s * 34;
+    parts.push(
+      { p: RR(x - 9, 50, 18, 18, 4), c: '#2b2f38', z: 12, t: 4, r: 4, spec: .4 },
+      { p: RR(x - 6, 56, 12, 46, 4), c: '#4e5464', z: 14, t: 4.5, r: 6, spec: .55, shin: 30, deco: g => { g.fillStyle = '#c9a227'; g.fillRect(x - 6, 70, 12, 2); }, grv: g => segs(g, [[x - 6, 76, x + 6, 76], [x - 6, 86, x + 6, 86]]) },
+      { p: RR(x - 7.5, 94, 15, 9, 2.5), c: '#2a2d35', z: 15, t: 4, r: 2, spec: .5, deco: g => { g.fillStyle = '#08090b'; for (const dx of [-4, 0, 4]) g.fillRect(x + dx - .8, 96, 1.6, 5); } },
+      { p: ELL(s * 86, 30, 2, 2), c: '#ff3030', z: 13, t: 1, r: 1.5, spec: .9 });
+  }
+  parts.push({ p: POLY([[0, 112], [10, 96], [0, 88], [-10, 96]]), c: '#9e0f18', z: 9, t: 3, r: 3, spec: .5, deco: g => { g.fillStyle = '#ffb0a0'; circ(g, 0, 98, 1.6); g.fill(); } });
+  for (const [x] of BOSS_ENG) parts.push(
+    { p: RR(x - 12, -115, 24, 24, 5), c: '#23262d', z: 5, t: 6, r: 5, spec: .4, grv: g => segs(g, [[x - 12, -104, x + 12, -104]]) },
+    { p: ELL(x, -110, 8.5, 3.8), c: '#4a4b52', z: 10, t: 2, r: 2, spec: .8, shin: 40 },
+    { p: ELL(x, -110, 5, 2.2), c: '#120c08', z: 7, t: .4, r: .4, spec: .1 });
   return reliefSprite(320, 240, parts, 2.5);
 })();
-
-// Lopatky pod prstencem se otáčejí společně, bez přepočítání reliéfu za letu.
-const CORE_FAN = mk(156, 156, g => {
-  g.translate(78, 78); g.scale(2, 2);
-  for (let i = 0; i < 12; i++){
-    g.rotate(TAU / 12);
-    POLY([[-3, -24], [4, -36], [15, -33], [4, -24]])(g);
-    g.fillStyle = i % 2 ? '#ad5420' : '#f09323'; g.fill();
-    stripes(g, '#ffe097', 2, [[-3, -24, 4, -36, 13, -33]]);
-  }
-});
-
-const SPR_POD = reliefSprite(76, 92, [
-  shell(SP([[0, -40], [22, -23], [32, 9], [20, 30], [0, 37]]), STEEL, 0, 7, 10, {
-    deco: g => louvers(g, 0, -30, 24, 4)
-  }),
-  ...plates([[8, -16], [18, -41], [32, -26], [36, -4], [26, 15], [19, -3]], LACQUER, 4, 6, 7, {
-    deco: g => stripes(g, GOLD, 5, mir([[12, -31, 34, -12]]))
-  }),
-  ...plates([[15, 6], [33, 1], [29, 25], [11, 43], [14, 25]], PEARL, 5, 6, 6, {
-    deco: g => stripes(g, RUBY, 5, mir([[13, 18, 31, 11]]))
-  }),
-  shell(RR(-8, 12, 16, 29, 5), '#939cb6', 6, 6, 7, { deco: g => louvers(g, 0, 24, 16, 3) }),
-  ...port(0, 4, 17, 10)
-]);
+const SPR_POD = (() => {
+  const body = [[0, -42], [18, -38], [31, -20], [33, 10], [25, 28], [0, 33]];
+  return reliefSprite(76, 92, [
+    { p: SP(body), c: '#3f4552', z: 0, t: 9, r: 12, spec: .4,
+      deco: g => { g.fillStyle = '#8a0f17'; symPath(g, [[0, -32], [22, -29], [28, -19], [0, -19]]); g.fill(); hazard(g, -26, -16, 52, 3.2, 2.5); grime(g, 121, 80, .06, 1.2); },
+      grv: g => segs(g, [[-33, 0, 33, 0], [-28, 20, 28, 20]].concat(mir([[14, -40, 20, 30]]))) },
+    ...sides(s => ({ p: ELL(s * 20, -34, 4, 2), c: '#4a4b52', z: 7, t: 1.5, r: 1.2, spec: .8 })),
+    { p: RR(-5, 10, 10, 34, 3), c: '#4e5464', z: 7, t: 4, r: 5, spec: .55, grv: g => segs(g, [[-5, 24, 5, 24], [-5, 34, 5, 34]]) },
+    { p: RR(-6.5, 38, 13, 8, 2.5), c: '#2a2d35', z: 8, t: 3.5, r: 2, spec: .5, deco: g => { g.fillStyle = '#08090b'; for (const dx of [-3.2, 0, 3.2]) g.fillRect(dx - .7, 40, 1.4, 4.5); } },
+    { p: ELL(0, 4, 12.5, 12.5), c: '#1c1e24', z: 9, t: 3, r: 3, spec: .5 },
+    { p: ELL(0, 4, 11.3, 11.3), c: '#c9a227', z: 11, t: 1, r: 1.2, spec: .85, shin: 40 },
+    { p: ELL(0, 4, 8.5, 8.5), c: '#07080b', z: 9, t: .4, r: .5, spec: .1 },
+  ]);
+})();
 
 // ---------- HRÁČ: delta s předními křidélky a dvěma svislými ocasními plochami ----------
 const SHIP_NOZ_X = 3.3, SHIP_NOZ_Y = 29;
@@ -2651,12 +2452,12 @@ function drawEnemy(e){
     drawSpr(SPR_WASP, e.x, e.y, e.rot, fl ? SPR_WASP.flash : null);
   } else if (e.type === 'hornet'){
     drawSpr(SPR_HORNET, e.x, e.y, e.tilt * .1, fl ? SPR_HORNET.flash : null);
-    ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.tilt * .1); ctx.translate(0, -2);
+    ctx.save(); ctx.translate(e.x, e.y - 2);
     ctx.drawImage(ROTOR_DISC, -39, -39, 78, 78);
     for (let k = 0; k < 4; k++) for (let gh = 1; gh >= 0; gh--){
       ctx.save(); ctx.rotate(e.rotor + k * TAU / 4 - gh * .24); ctx.globalAlpha = gh ? .16 : .75;
-      ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(3, -1.7); ctx.lineTo(37, -1.1); ctx.lineTo(37, 1.1); ctx.lineTo(3, 1.7); ctx.closePath(); ctx.fill();
-      if (!gh){ ctx.fillStyle = GOLD; ctx.fillRect(31, -1.1, 6, 2.2); }
+      ctx.fillStyle = '#1d1d18'; ctx.beginPath(); ctx.moveTo(3, -1.7); ctx.lineTo(37, -1.1); ctx.lineTo(37, 1.1); ctx.lineTo(3, 1.7); ctx.closePath(); ctx.fill();
+      if (!gh){ ctx.fillStyle = '#d9b020'; ctx.fillRect(33.5, -1.1, 3.5, 2.2); }
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -2677,8 +2478,8 @@ function drawEnemy(e){
       ctx.drawImage(ROTOR_DISC, -24, -24, 48, 48);
       for (let k = 0; k < 3; k++) for (let gh = 1; gh >= 0; gh--){
         ctx.save(); ctx.rotate(s * e.rotor + k * TAU / 3 - s * gh * .26); ctx.globalAlpha = gh ? .16 : .78;
-        ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(3, -1.8); ctx.lineTo(21, -1.2); ctx.lineTo(21, 1.2); ctx.lineTo(3, 1.8); ctx.closePath(); ctx.fill();
-        if (!gh){ ctx.fillStyle = PEARL; ctx.fillRect(17, -1.2, 4, 2.4); }
+        ctx.fillStyle = '#2a261e'; ctx.beginPath(); ctx.moveTo(3, -1.8); ctx.lineTo(23, -1.2); ctx.lineTo(23, 1.2); ctx.lineTo(3, 1.8); ctx.closePath(); ctx.fill();
+        if (!gh){ ctx.fillStyle = '#e8b020'; ctx.fillRect(20, -1.2, 3, 2.4); }
         ctx.restore();
       }
       ctx.globalAlpha = 1;
@@ -2743,8 +2544,6 @@ function drawEnemy(e){
     }
   } else if (e.type === 'boss'){
     drawSpr(SPR_BOSS, e.x, e.y, 0);
-    ctx.save(); ctx.translate(e.x, e.y + 12); ctx.rotate(e.t * .023);
-    ctx.drawImage(CORE_FAN, -39, -39, 78, 78); ctx.restore();
     // při trvalé palbě laserem jen jemný záblesk, ať boss nevypadá vybledle
     if ((e.dying > 0 && frame % 4 < 2) || fl){ ctx.globalAlpha = e.dying > 0 ? .8 : .35; drawSpr(SPR_BOSS, e.x, e.y, 0, SPR_BOSS.flash); ctx.globalAlpha = 1; }
     ctx.globalCompositeOperation = 'lighter';
